@@ -1,9 +1,11 @@
 {
- "note": "物品小图标（官方）：来源《梦幻西游》电脑版官网 游戏资料 —— 宝石 http://xyq.163.com/introduce/dj008.html、药品/三级药 dj002*.html、食物 dj003.html、魔兽要诀 dj011.html、五宝/剧情道具 dj006.html、家具 dj019.html 等；官方 80x80 图，已下载到本地 web/icons/，不联网。",
+ "note": "物品小图标（官方）：来源《梦幻西游》电脑版官网 游戏资料 —— 宝石 http://xyq.163.com/introduce/dj008.html、药品/三级药 dj002*.html、食物 dj003.html、魔兽要诀 dj011.html、五宝/剧情道具 dj006.html、家具 dj019.html、渔类道具 dj014.html（珍珠）等；官方 80x80 图，已下载到本地 web/icons/，不联网。内丹 / 变身卡 / 强化石 / 星辉石 / 花卉 / 乐器 / 藏宝图 / 摇钱树苗 / 附魔宝珠 官方资料站无图，按首字徽章兜底。",
  "source": "xyq.163.com/introduce/*.html",
- "count": 77,
+ "count": 80,
  "icons": {
+  "一级家具": "icons/一级家具.jpg",
   "九转回魂丹": "icons/九转回魂丹.jpg",
+  "二级家具": "icons/二级家具.jpg",
   "五龙丹": "icons/五龙丹.jpg",
   "佛光舍利子": "icons/佛光舍利子.jpg",
   "佛跳墙": "icons/佛跳墙.jpg",
@@ -33,6 +35,7 @@
   "法术连击": "icons/法术连击.jpg",
   "烤肉": "icons/烤肉.jpg",
   "烤鸭": "icons/烤鸭.jpg",
+  "珍珠": "icons/珍珠.jpg",
   "珍露酒": "icons/珍露酒.jpg",
   "百味酒": "icons/百味酒.jpg",
   "神佑复生": "icons/神佑复生.jpg",

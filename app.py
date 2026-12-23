@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.16.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -156,7 +156,8 @@ def _fnum(v, nd=4):
 
 def load_icons():
     """物品小图标索引（web/icons/index.json）：{"黑宝石": "icons/黑宝石.jpg"}。
-    图标来源：官网 游戏资料-物品-宝石页（xyq.163.com/introduce/dj008.html，官方 80x80 图标）。"""
+    图标来源：官网 游戏资料 物品/道具各章节（xyq.163.com/introduce/dj008.html 宝石、dj002 药品、dj003 食物、
+    dj011 魔兽要诀、dj006 剧情道具/五宝、dj019 家具、dj014 渔类道具 等，官方 80x80 图标，本地存放不联网）。"""
     try:
         with open(os.path.join(ICON_DIR, "index.json"), "r", encoding="utf-8") as f:
             d = json.load(f)
