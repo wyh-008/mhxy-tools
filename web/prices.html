@@ -74,8 +74,6 @@
   #editBody{display:contents}
   .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .row label{color:var(--dim);font-size:12.5px;flex:0 0 auto}
-  #zName{width:180px;font-size:15px;font-weight:600}
-  #zNote{flex:1 1 200px;min-width:150px}
 
   /* 90~150 级装备：等级切换条 */
   .gchip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px;color:var(--dim)}
@@ -109,6 +107,23 @@
     background:#1f3350;border:1px solid #3b5c86;color:#e8f2ff;font-size:13px;border-radius:10px;padding:8px 16px;
     transition:opacity .18s,transform .18s;z-index:99;max-width:80vw}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* 弹框（区信息：大区 + 区服 下拉选择 + 备注） */
+  .mask{position:fixed;inset:0;background:rgba(4,9,16,.62);display:none;align-items:center;justify-content:center;z-index:120}
+  .mask.show{display:flex}
+  .dlg{width:430px;max-width:92vw;background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);
+    border:1px solid #3c5c88;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55);overflow:hidden}
+  .dlg-hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .dlg-hd b{font-size:14.5px}
+  .dlg-hd .x{margin-left:auto;background:transparent;border:none;color:var(--dim);font-size:15px;cursor:pointer;padding:2px 6px}
+  .dlg-hd .x:hover{color:var(--txt)}
+  .dlg-bd{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+  .frow{display:flex;align-items:center;gap:8px}
+  .frow label{width:44px;flex:0 0 auto;color:var(--dim);font-size:12.5px}
+  .frow select,.frow input{flex:1 1 auto;min-width:0}
+  .dlg .hint{font-size:12px;color:var(--dim);line-height:1.6;min-height:16px}
+  .dlg .hint.warn{color:#ffcc66}
+  .dlg-ft{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+
   @media (max-width:980px){
     .main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
     .grid3{grid-template-columns:1fr}
@@ -121,7 +136,7 @@
 
   <header>
     <a class="back" href="/">← 首页</a>
-    <h1>💰 区物价维护 <small>逐物品填价（装备按部位 · 武器按类型 · 三药/烹饪逐种），跑宝宝环按「类别均价」套用</small></h1>
+    <h1>💰 区物价维护 <small>全物品物价：装备/武器 · 书铁 · 药品 · 烹饪 · 花乐家具 · 宝石五宝 · 兽决内丹 · 其它材料</small></h1>
     <div class="ctrl">
       <span class="saved" id="savedTip"></span>
       <button class="btn primary" id="btnNew">＋ 新建区</button>
@@ -138,6 +153,7 @@
       <div class="card-hd">
         <h2 id="editTitle">✏️ 编辑</h2>
         <span class="hint" id="editHint">改动自动保存</span>
+        <button class="btn tiny" id="btnZoneInfo" style="margin-left:auto;display:none">📝 区信息</button>
       </div>
       <div class="tabs" id="tabs"></div>
       <div class="tabpane on" id="pane-edit0">
@@ -150,6 +166,10 @@
       <div class="tabpane" id="pane-edit5"></div>
       <div class="tabpane" id="pane-edit6"></div>
       <div class="tabpane" id="pane-edit7"></div>
+      <div class="tabpane" id="pane-edit8"></div>
+      <div class="tabpane" id="pane-edit9"></div>
+      <div class="tabpane" id="pane-edit10"></div>
+      <div class="tabpane" id="pane-edit11"></div>
       <div class="footbar" id="footbar" style="display:none">
         <button class="btn" id="btnActive">☆ 设为当前区</button>
         <button class="btn" id="btnDup">⧉ 复制为新区</button>
@@ -160,6 +180,23 @@
     </div>
   </div>
 </div>
+<!-- 区信息弹框：大区 + 区服 用下拉选择（不手填），备注也在这里维护 -->
+<div class="mask" id="zdlgMask">
+  <div class="dlg">
+    <div class="dlg-hd"><b id="zdlgTitle">📝 区信息</b><button class="x" id="zdlgX" title="关闭">✕</button></div>
+    <div class="dlg-bd">
+      <div class="frow"><label>大区</label><select id="zdlgArea"></select></div>
+      <div class="frow"><label>区服</label><select id="zdlgServer"></select></div>
+      <div class="frow"><label>备注</label><input id="zdlgNote" maxlength="200" placeholder="可选，如：2026-12 行情" /></div>
+      <div class="hint" id="zdlgMsg"></div>
+    </div>
+    <div class="dlg-ft">
+      <button class="btn" id="zdlgCancel">取消</button>
+      <button class="btn primary" id="zdlgOk">确定</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -182,17 +219,27 @@ let SRV = [], activeId = '', cur = null, curId = null;
 let tabIdx = 0;
 let saveTimer = null, saving = false;
 
-/* 页签定义：名字 → 取哪些物品（按 catalog 的 g 字段） */
+/* 页签定义（全物品）：key 对应服务端 catalog 里每个物品的 tab 字段；
+   cats = 这个页签里的自定义物品可选的「跑宝宝环计分类别」（空 = 没有这个下拉） */
 const TABS = [
-  { k:'e60', t:'🛡 60级 装备/武器', pick: c => /^60级/.test(c.g) },
-  { k:'e70', t:'🛡 70级 装备/武器', pick: c => /^70级/.test(c.g) },
-  { k:'e80', t:'🛡 80级 装备/武器', pick: c => /^80级/.test(c.g) },
-  { k:'e9',  t:'🛡 90~150级 装备/武器', pick: c => /^(9\d|1[0-5]\d)级/.test(c.g) },
-  { k:'sy',  t:'💊 三级药',         pick: c => c.cat === 'sanyao' },
-  { k:'pr',  t:'🍜 烹饪',           pick: c => c.cat === 'pengren' },
-  { k:'ot',  t:'🌸 花卉·乐器·其它',  pick: c => c.cat === 'hua' || c.cat === 'yueqi' || c.cat === 'jy1' || c.cat === 'jy2' || c.cat === 'zhaoren' || c.cat === 'bysp' || c.cat === 'bysz' || c.cat === 'ptbb' || c.cat === 'giveup' },
-  { k:'gr',  t:'📚 书铁·修炼果',     pick: null },
+  { k:'g60', t:'🛡 60级 装备/武器',      cats:['eq60a','eq60w'] },
+  { k:'g70', t:'🛡 70级 装备/武器',      cats:['eq70a','eq70w'] },
+  { k:'g80', t:'🛡 80级 装备/武器',      cats:['eq80a','eq80w'] },
+  { k:'g9',  t:'🛡 90~150级 装备/武器',  cats:[] },
+  { k:'sh',  t:'📚 制造指南书·百炼精铁', cats:[] },
+  { k:'yao', t:'💊 三级药',              cats:['sanyao'] },
+  { k:'pen', t:'🍜 烹饪',                cats:['pengren'] },
+  { k:'hua', t:'🌸 花卉·乐器·家具',      cats:['hua','yueqi','jy1','jy2'] },
+  { k:'gem', t:'💎 宝石·强化石·五宝',    cats:[] },
+  { k:'skl', t:'📖 兽决·内丹·变身卡',    cats:[] },
+  { k:'mat', t:'📦 其它材料',            cats:[] },
+  { k:'ph',  t:'🐾 跑环固定项',          cats:[] },
 ];
+/* 老自定义物品没有 tab（只有 cat）→ 按计分类别归到对应页签 */
+const CAT_TAB = { eq60a:'g60', eq60w:'g60', eq70a:'g70', eq70w:'g70', eq80a:'g80', eq80w:'g80',
+  sanyao:'yao', pengren:'pen', hua:'hua', yueqi:'hua', jy1:'hua', jy2:'hua',
+  zhaoren:'ph', bysp:'ph', bysz:'ph', ptbb:'ph', giveup:'ph' };
+function itemTab(c){ return c.tab || CAT_TAB[c.cat] || 'mat'; }
 const CAT_TITLE = { eq60a:'60级装备', eq60w:'60级武器', eq70a:'70级装备', eq70w:'70级武器',
   eq80a:'80级装备', eq80w:'80级武器', sanyao:'三药', pengren:'烹饪', hua:'花卉', yueqi:'乐器',
   jy1:'一级家具', jy2:'二级家具', zhaoren:'找人', bysp:'变异宝宝·垃圾', bysz:'变异宝宝·指定',
@@ -203,10 +250,10 @@ function toast(msg){
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-/* 全部物品 = 官方目录 + 本区自定义 */
+/* 全部物品 = 官方目录 + 本区自定义（自定义物品没有 tab 时按计分类别补） */
 function allItems(){
   const custom = (cur && cur.custom) || [];
-  return CAT.concat(custom);
+  return CAT.concat(custom).map(c => c.tab ? c : Object.assign({}, c, { tab: itemTab(c) }));
 }
 function itemDef(id){
   const c = CAT.find(x => x.id === id);
@@ -251,7 +298,7 @@ function renderList(){
     const tm = t ? (t.toLocaleDateString('zh-CN') + ' ' + t.toLocaleTimeString('zh-CN', {hour12:false}).slice(0,5)) : '';
     return `<div class="zitem ${s.id === curId ? 'on' : ''}" data-zid="${esc(s.id)}">
       <div class="nm">${esc(s.name)}${s.id === activeId ? '<span class="act">当前区</span>' : ''}</div>
-      <div class="nt">${esc(s.note || '（无备注）')}</div>
+      <div class="nt">${esc(s.area ? s.area : '（未选大区）')} · ${esc(s.note || '无备注')}</div>
       <div class="tm">更新 ${esc(tm)}</div>
       <div class="ops">
         ${s.id === activeId ? '' : `<button class="btn tiny" data-act="${esc(s.id)}">设为当前区</button>`}
@@ -271,16 +318,17 @@ function selectZone(id, silent){
   if (!silent) $('savedTip').textContent = '';
 }
 
-function newZone(){
+function newZone(info){
+  info = info || {};
   curId = null;
-  cur = { id:'', name:'', note:'', prices: Object.assign({}, DEF.prices), custom: [],
+  cur = { id:'', name: info.name || '', area: info.area || '', areaId: info.areaId || '',
+          serverId: info.serverId || '', note: info.note || '',
+          prices: Object.assign({}, DEF.prices), custom: [],
           grades: Object.assign({}, DEF.grades), books: Object.assign({}, DEF.books),
           bookSlots: JSON.parse(JSON.stringify(DEF.bookSlots || {})),
           irons: Object.assign({}, DEF.irons), fruit: DEF.fruit, claimCost: DEF.claimCost };
   renderList(); renderEditor();
   tabIdx = 0; switchTab(0);
-  $('zName').focus();
-  toast('已按默认价新建一份，填好区名后会自动保存');
 }
 
 /* ===== 页签 ===== */
@@ -332,16 +380,20 @@ function groupTable(list, avg){
 }
 
 function renderEditor(){
-  const foot = $('footbar'), empty = $('editEmpty');
+  const foot = $('footbar');
   renderTabs();
   if (!cur){
     $('pane-edit0').innerHTML = '<div class="empty">左边选一个区，或者点右上角「＋ 新建区」。</div>';
-    ['pane-edit1','pane-edit2','pane-edit3','pane-edit4','pane-edit5','pane-edit6','pane-edit7'].forEach(id => $(id).innerHTML = '');
+    TABS.forEach((t, i) => { if (i) $('pane-edit' + i).innerHTML = ''; });
     foot.style.display = 'none'; $('editTitle').textContent = '✏️ 编辑';
+    $('btnZoneInfo').style.display = 'none';
     return;
   }
   foot.style.display = 'flex';
-  $('editTitle').textContent = curId ? ('✏️ 编辑：' + (cur.name || '未命名')) : '➕ 新建区';
+  $('btnZoneInfo').style.display = '';
+  $('editTitle').textContent = curId
+    ? ('✏️ 编辑：' + (cur.name || '未命名') + (cur.area ? '（' + cur.area + '）' : ''))
+    : ('➕ 新建区：' + (cur.name || '未选区分'));
   const avg = catAvg();
   const all = allItems().map(c => Object.assign({}, c, { custom: !CAT.some(x => x.id === c.id) }));
 
@@ -350,22 +402,12 @@ function renderEditor(){
   const gearPick = c => new RegExp('^' + gearLv + '级').test(c.g);
   TABS.forEach((t, i) => {
     const pane = $('pane-edit' + i);
-    const isGear = t.k === 'e9';
-    const pick = isGear ? gearPick : t.pick;
-    const body = isGear ? (gearPickerHtml() + gearBookIronHtml(gearLv) + groupTable(all.filter(pick), avg) + addRowHtml(i))
-      : (pick ? groupTable(all.filter(pick), avg) + addRowHtml(i) : gradePaneHtml());
-    if (i === 0){
-      pane.innerHTML = `<div class="row" style="margin-bottom:10px">
-          <label>区名</label><input id="zName" maxlength="40" placeholder="如：天下无双 / 生日快乐" />
-          <label>备注</label><input id="zNote" maxlength="200" placeholder="可选，如：2026-12 行情" />
-        </div>` + body;
-    } else {
-      pane.innerHTML = body;
-    }
-    if (pane.querySelector('#zName')){
-      pane.querySelector('#zName').value = cur.name || '';
-      pane.querySelector('#zNote').value = cur.note || '';
-    }
+    let body;
+    if (t.k === 'sh') body = gradePaneHtml();                                   /* 书铁：按部位/等级的表 */
+    else if (t.k === 'g9') body = gearPickerHtml() + gearBookIronHtml(gearLv) + groupTable(all.filter(gearPick), avg) + addRowHtml(i);
+    else if (t.k === 'ph') body = groupTable(all.filter(c => c.tab === 'ph'), avg) + phFixedHtml();
+    else body = groupTable(all.filter(c => c.tab === t.k), avg) + addRowHtml(i);
+    pane.innerHTML = body;
   });
 
   const isAct = curId && curId === activeId;
@@ -374,19 +416,22 @@ function renderEditor(){
   $('btnDup').disabled = !curId;
   $('btnDel').disabled = !curId;
   $('footSt').textContent = curId ? (isAct ? '这是当前区（首页/跑宝宝环默认用它）' : '未设为当前区')
-    : '新建中：填好区名会自动保存到左侧列表';
+    : '新建中：区名/备注在「📝 区信息」弹框里选';
   switchTab(tabIdx);
 }
 
 function addRowHtml(i){
-  const opts = Object.keys(CAT_TITLE).map(k => `<option value="${k}">${esc(CAT_TITLE[k])}</option>`).join('');
+  const t = TABS[i] || {};
+  const cats = t.cats || [];
+  const opts = cats.map(k => `<option value="${k}">${esc(CAT_TITLE[k] || k)}</option>`).join('');
   return `<div class="addrow">
     <span>＋ 自定义物品</span>
     <input type="text" id="ai_name_${i}" placeholder="物品名" maxlength="24" />
-    <select id="ai_cat_${i}" title="归到哪个计分类别（均价按类别算）">${opts}</select>
+    ${cats.length ? `<select id="ai_cat_${i}" title="跑宝宝环计分类别（类别均价按它算）">${opts}</select>`
+                  : `<input type="hidden" id="ai_cat_${i}" value="" />`}
     <input type="number" id="ai_price_${i}" min="0" step="0.5" placeholder="单价" />
     <button class="btn tiny" data-additem="${i}">添加</button>
-    <span>（官方清单外、本区特有的物品可自己加，加完即存）</span>
+    <span>（清单里没有的物品可自己加，加完即存）</span>
   </div>`;
 }
 
@@ -416,7 +461,17 @@ function gradePaneHtml(){
           ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
              class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
       </tbody></table>
-    <div class="sec" style="margin-top:14px">其他固定项（万）</div>
+    <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
+      · 制造指南书<b>按部位分开</b>（项链/腰带/头盔/铠甲/靴子/武器 各一价），百炼精铁不分部位；<br />
+      · 书均价 = 该等级 6 个部位里非 0 值的均值（派生值，跟着上面填的价自动算）；<br />
+      · 「90~150 级 装备/武器」页签里也有这一级的书/铁，改哪边都同步。
+    </div>`;
+}
+
+/* 「🐾 跑环固定项」页签底部：修炼果价 / 领取成本（跑宝宝环盈亏统计用的两个固定值） */
+function phFixedHtml(){
+  const gc = (v, d) => Math.abs((Number(v) || 0) - (Number(d) || 0)) > 1e-9 ? 'changed' : '';
+  return `<div class="sec" style="margin-top:14px">跑宝宝环固定项（万）</div>
     <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">项目</th><th>单价</th><th>说明</th></tr></thead>
       <tbody>
         <tr><td class="l"><b>🍑 修炼果</b></td>
@@ -429,10 +484,8 @@ function gradePaneHtml(){
           <td class="def">每轮领任务固定花费（50 体力 + 10 万），计入本轮成本</td></tr>
       </tbody></table>
     <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
-      · 制造指南书<b>按部位分开</b>（项链/腰带/头盔/铠甲/靴子/武器 各一价），百炼精铁不分部位；
-      盈亏统计里「X 级书/铁」的收入估值按 <b>(书均价 + 铁) ÷ 2</b> 算，其中书均价 = 该等级 6 个部位里非 0 值的均值。<br />
-      · 这些估价只在「盈亏统计 → 智能分析」里作预估用，<b>不会写进历史战绩</b>。<br />
-      · 「设为当前区」后，跑宝宝环里选这个区就套用：物品单价（类别均价）+ 书/铁估价 + 修炼果价 + 领取成本。
+      · 这一页是<b>跑宝宝环盈亏统计</b>用的口径（计分项估价 + 修炼果 + 领取成本），不是实体物品；<br />
+      · 其它实体物品在各自页签里维护；「设为当前区」后跑宝宝环里选这个区就整套套用。
     </div>`;
 }
 
@@ -466,7 +519,7 @@ function gearBookIronHtml(lv){
        <tr><td class="l"><b>${lv} 级百炼精铁</b></td>
          <td><input type="number" min="0" step="10" value="${esc(fmt(ir[lv]))}"
               class="${gc(ir[lv], DEF.irons && DEF.irons[lv])}" data-iid="${lv}" /></td>
-         <td class="def" style="text-align:left">不分部位 · 与「书铁·修炼果」页签同步</td></tr>
+         <td class="def" style="text-align:left">不分部位 · 与「📚 制造指南书·百炼精铁」页签同步</td></tr>
      </tbody></table>
      <div class="mini" style="margin:6px 0 0">📊 ${lv} 级书均价 <b>${esc(fmt(bookAvg(lv)))}</b> 万（6 部位非 0 均值，盈亏统计按它算）</div>`;
 }
@@ -479,14 +532,13 @@ function markChanged(){
 }
 function collect(){
   if (!cur) return null;
-  const n = $('zName'); if (n) cur.name = n.value.trim();
-  const nt = $('zNote'); if (nt) cur.note = nt.value.trim();
-  return cur;
+  return cur;   /* 区名/备注在「📝 区信息」弹框里改，直接改在 cur 上，不再读页面输入框 */
 }
 function doSave(silent){
   const c = collect(); if (!c) return Promise.resolve();
-  if (!c.name){ $('savedTip').textContent = '⚠ 请先填写区名'; if (!silent) toast('请先填写区名再保存'); return Promise.resolve(); }
-  const payload = { id: c.id || undefined, name: c.name, note: c.note, prices: c.prices,
+  if (!c.name){ $('savedTip').textContent = '⚠ 请先在「📝 区信息」里选区分'; if (!silent) toast('请先选区分再保存'); return Promise.resolve(); }
+  const payload = { id: c.id || undefined, name: c.name, area: c.area || '', areaId: c.areaId || '',
+    serverId: c.serverId || '', note: c.note || '', prices: c.prices,
     custom: c.custom || [], books: c.books, bookSlots: c.bookSlots, irons: c.irons,
     fruit: c.fruit, claimCost: c.claimCost };
   saving = true;
@@ -519,8 +571,6 @@ $('zlist').addEventListener('click', ev => {
 
 document.addEventListener('input', ev => {
   const t = ev.target; if (!cur) return;
-  if (t.id === 'zName'){ cur.name = t.value.trim(); markChanged(); return; }
-  if (t.id === 'zNote'){ cur.note = t.value.trim(); markChanged(); return; }
   if (t.dataset.pid != null){ cur.prices[t.dataset.pid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
   if (t.dataset.bid != null){ cur.books[t.dataset.bid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
   if (t.dataset.bslv != null && t.dataset.bsc != null){
@@ -536,18 +586,22 @@ document.addEventListener('input', ev => {
   if (t.dataset.fruit != null){ cur.fruit = Math.max(0, Number(t.value) || 0); markChanged(); }
 });
 document.addEventListener('change', ev => {
-  if (ev.target.type === 'number'){ /* 更新「与默认价不同」的高亮 */ const keep = tabIdx; renderEditor(); switchTab(keep); }
+  /* 更新「与默认价不同」的高亮；「＋ 自定义物品」那行的单价框不触发重绘（否则刚填的物品名会被清掉） */
+  if (ev.target.type === 'number' && !/^ai_/.test(ev.target.id || '')){
+    const keep = tabIdx; renderEditor(); switchTab(keep);
+  }
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t || !cur) return;
   if (t.dataset.additem != null){
     const i = t.dataset.additem;
     const nm = (document.getElementById('ai_name_' + i) || {}).value || '';
-    const cat = (document.getElementById('ai_cat_' + i) || {}).value || 'hua';
+    const catEl = document.getElementById('ai_cat_' + i);
+    const cat = (catEl && catEl.value) || '';
     const pr = Number((document.getElementById('ai_price_' + i) || {}).value) || 0;
     if (!nm.trim()){ toast('请填写物品名'); return; }
     const id = 'cx_' + Date.now().toString(36) + Math.floor(Math.random() * 99);
-    cur.custom.push({ id, name: nm.trim(), g: '自定义物品', cat, note: '' });
+    cur.custom.push({ id, name: nm.trim(), g: '自定义物品', cat, tab: (TABS[Number(i)] || {}).k || 'mat', note: '' });
     cur.prices[id] = Math.max(0, pr);
     renderEditor(); switchTab(tabIdx); markChanged();
     toast('已添加物品：' + nm.trim());
@@ -567,7 +621,94 @@ document.addEventListener('click', ev => {
   }
 });
 
-$('btnNew').addEventListener('click', newZone);
+/* ===== 区信息弹框：大区 → 区服 两级下拉选（不手填），备注也在弹框里改 ===== */
+let AREAS = [], areasLoaded = false, zdlgNew = false, zdlgSrc = null;
+
+function loadAreas(){
+  return fetch('/api/areas', {cache:'no-store'}).then(r => r.json()).then(d => {
+    AREAS = (d && Array.isArray(d.areas)) ? d.areas : [];
+    areasLoaded = true; return AREAS;
+  }).catch(() => { AREAS = []; areasLoaded = true; return AREAS; });
+}
+function zdFillArea(){
+  /* 预填：新建=空（默认第一个大区）；编辑=当前区；复制=被复制的那份 */
+  const pf = zdlgNew ? (zdlgSrc || null) : cur;
+  const hasArea = pf && pf.area && AREAS.some(a => a.name === pf.area);
+  const opts = AREAS.map(a => `<option value="${esc(a.name)}">${esc(a.name)}（${a.servers.length} 服）</option>`).join('');
+  if (!AREAS.length) $('zdlgArea').innerHTML = '<option value="">（没有区服清单）</option>';
+  else if (pf && !hasArea) $('zdlgArea').innerHTML = '<option value="">（未选大区，请选择）</option>' + opts;
+  else $('zdlgArea').innerHTML = opts;
+  $('zdlgArea').value = hasArea ? pf.area : (!AREAS.length ? '' : (pf ? '' : AREAS[0].name));
+  zdFillServer(pf ? (pf.name || '') : '');
+}
+function zdFillServer(wantName){
+  const a = AREAS.find(x => x.name === $('zdlgArea').value);
+  const list = a ? a.servers : [];
+  $('zdlgServer').innerHTML = list.length
+    ? list.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')
+    : '<option value="">（请先选大区）</option>';
+  if (wantName && list.some(s => s.name === wantName)) $('zdlgServer').value = wantName;
+  zdCheck();
+}
+function zdCheck(){
+  const area = $('zdlgArea').value, srv = $('zdlgServer').value;
+  /* 新建/复制时任何同「大区+区服」的已有记录都算重复；编辑时排除自己那条 */
+  const dup = SRV.find(x => (zdlgNew || x.id !== curId) && x.name === srv && (x.area || '') === area);
+  let msg = '';
+  if (!AREAS.length) msg = '没读到区服清单（cbg/data/servers.json）——藏宝阁子项目的数据在不在？';
+  else if (dup) msg = '⚠ 这个区已经有物价记录了，点「打开该区」直接编辑它';
+  else if (!area || !srv) msg = '请选择大区和区服';
+  $('zdlgMsg').textContent = msg;
+  $('zdlgMsg').className = 'hint' + (msg && !dup ? '' : (msg ? ' warn' : ''));
+  $('zdlgOk').textContent = dup ? '打开该区' : '确定';
+  return { area, srv, dup };
+}
+function openZoneDlg(isNew, srcZone){
+  zdlgNew = !!isNew; zdlgSrc = srcZone || null;
+  $('zdlgTitle').textContent = srcZone ? '⧉ 复制为新区（选区分）'
+    : (isNew ? '➕ 新建区物价（选区分）' : '📝 区信息');
+  $('zdlgNote').value = srcZone ? (srcZone.note || '') : (isNew ? '' : ((cur && cur.note) || ''));
+  $('zdlgMask').classList.add('show');
+  if (isNew){ $('zdlgArea').innerHTML = '<option value="">加载中…</option>'; $('zdlgServer').innerHTML = ''; }
+  if (!areasLoaded) loadAreas().then(zdFillArea); else zdFillArea();
+}
+function closeZoneDlg(){ $('zdlgMask').classList.remove('show'); }
+
+$('zdlgX').addEventListener('click', closeZoneDlg);
+$('zdlgCancel').addEventListener('click', closeZoneDlg);
+$('zdlgMask').addEventListener('click', ev => { if (ev.target === $('zdlgMask')) closeZoneDlg(); });
+$('zdlgArea').addEventListener('change', () => zdFillServer(''));
+$('zdlgServer').addEventListener('change', zdCheck);
+$('zdlgOk').addEventListener('click', () => {
+  const r = zdCheck();
+  if (r.dup){ closeZoneDlg(); selectZone(r.dup.id); toast('该区已有物价，已打开'); return; }
+  if (!r.area || !r.srv){ toast('请选择大区和区服'); return; }
+  const a = AREAS.find(x => x.name === r.area) || {};
+  const sv = (a.servers || []).find(s => s.name === r.srv) || {};
+  const note = $('zdlgNote').value.trim();
+  const wasNew = zdlgNew;
+  if (wasNew){
+    if (zdlgSrc){
+      const s = zdlgSrc;
+      curId = null;
+      cur = { id:'', name: r.srv, area: r.area, areaId: a.id || '', serverId: sv.id || '', note: note,
+              prices: s.prices, custom: s.custom || [], grades: s.grades, books: s.books,
+              bookSlots: JSON.parse(JSON.stringify(s.bookSlots || {})), irons: s.irons,
+              fruit: s.fruit, claimCost: s.claimCost };
+    } else {
+      newZone({ name: r.srv, area: r.area, areaId: a.id || '', serverId: sv.id || '', note: note });
+    }
+  } else {
+    if (!cur) return;
+    cur.name = r.srv; cur.area = r.area; cur.areaId = a.id || ''; cur.serverId = sv.id || '';
+    cur.note = note;
+  }
+  closeZoneDlg(); renderList(); renderEditor(); markChanged();
+  toast((wasNew ? '已新建：' : '区信息已更新：') + r.area + ' · ' + r.srv);
+});
+
+$('btnNew').addEventListener('click', () => openZoneDlg(true));
+$('btnZoneInfo').addEventListener('click', () => { if (cur) openZoneDlg(false); });
 $('btnActive').addEventListener('click', () => {
   if (!curId) return;
   fetch('/api/servers/active', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: curId})})
@@ -575,14 +716,7 @@ $('btnActive').addEventListener('click', () => {
 });
 $('btnDup').addEventListener('click', () => {
   if (!cur) return;
-  const src = JSON.parse(JSON.stringify(cur));
-  curId = null;
-  cur = { id:'', name: (src.name || '新区') + ' 副本', note: src.note || '', prices: src.prices,
-          custom: src.custom || [], grades: src.grades, books: src.books,
-          bookSlots: JSON.parse(JSON.stringify(src.bookSlots || {})), irons: src.irons,
-          fruit: src.fruit, claimCost: src.claimCost };
-  renderList(); renderEditor(); $('zName').focus();
-  toast('已复制为新的一份，改个名字再保存');
+  openZoneDlg(true, JSON.parse(JSON.stringify(cur)));
 });
 $('btnReset').addEventListener('click', () => {
   if (!cur) return;
@@ -618,6 +752,7 @@ document.addEventListener('keydown', ev => {
 });
 
 loadAll();
+loadAreas();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !saving && !saveTimer) loadAll(curId); });
 </script>
 </body>

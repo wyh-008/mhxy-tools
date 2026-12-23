@@ -51,10 +51,12 @@ SERVERS_FILE = os.path.join(DATA_DIR, "servers.json")
 CBG_DIR = os.path.join(HERE, "cbg")
 CBG_ENTRY = os.path.join(CBG_DIR, "src", "web.mjs")
 CBG_PORT = int(os.environ.get("MHXYTOOLS_CBG_PORT") or 17399)
+# 藏宝阁抓下来的「大区 + 区服」清单 → 区物价维护里选「区分」用（选择而不是手填）
+CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -172,47 +174,100 @@ _PENGREN = ["包子", "佛跳墙", "烤鸭", "珍露酒", "女儿红", "虎骨�
 _HUAHUI = ["玫瑰花", "百合花", "牡丹", "康乃馨", "桃花", "兰花"]
 _YUEQI = ["琵琶", "笛子", "唢呐", "竖琴", "编钟", "萧", "钹", "木鱼"]
 
+# ---- 全物品（2026-12：物价维护是「全物品物价」，不再只围着跑宝宝环的 17 个计分类别转）----
+_GEM = ["太阳石", "月亮石", "光芒石", "黑宝石", "红玛瑙", "舍利子", "翡翠石", "神秘石", "星辉石"]
+_QIANGHUA = ["青龙石", "白虎石", "朱雀石", "玄武石", "麒麟石"]
+_WUBAO = ["金刚石", "定魂珠", "夜光珠", "龙鳞", "避水珠"]
+_SHOUJUE_LOW = ["必杀", "连击", "偷袭", "吸血", "夜战", "神佑复生", "法术暴击", "法术连击",
+                "法术波动", "魔之心", "敏捷", "防御", "冥思", "幸运", "毒", "强壮"]
+_NEIDAN = ["生死决", "舍身击", "双星爆", "碎甲刃", "玄武躯", "腾挪劲", "迅敏", "狂怒",
+           "阴伤", "静岳", "矫健", "无畏", "愤恨", "灵光"]
+_BIANSHEN = ["%d级变身卡" % i for i in range(1, 9)]
+_ZALIAO = ["金柳露", "超级金柳露", "藏宝图", "高级藏宝图", "摇钱树苗", "珍珠", "附魔宝珠"]
+
+# 页签 key（前端 prices.html 的 TABS 按它分页签；改这里要同步改前端）
+TAB_G60, TAB_G70, TAB_G80, TAB_G9 = "g60", "g70", "g80", "g9"
+TAB_SH, TAB_YAO, TAB_PEN = "sh", "yao", "pen"
+TAB_HUA, TAB_GEM, TAB_SKL, TAB_MAT, TAB_PH = "hua", "gem", "skl", "mat", "ph"
+
 
 def _build_catalog():
     cat = []
     for lv in (60, 70, 80):
+        tab = {60: TAB_G60, 70: TAB_G70, 80: TAB_G80}[lv]
         for i, (code, slot, n60, n70, n80) in enumerate(_EQ_SLOTS):
             nm = {60: n60, 70: n70, 80: n80}[lv]
             cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
-                        "g": "%d级装备（防具·按部位）" % lv, "cat": "eq%da" % lv,
+                        "g": "%d级装备（防具·按部位）" % lv, "cat": "eq%da" % lv, "tab": tab,
                         "note": nm, "def": _EQ_DEF[lv][i]})
-    for lv in (60, 70, 80):
         for j, t in enumerate(_WEAPONS):
             code, nm = t[0], (t[1] if lv == 60 else t[2] if lv == 70 else t[3])
             cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
-                        "g": "%d级武器（按类型）" % lv, "cat": "eq%dw" % lv,
+                        "g": "%d级武器（按类型）" % lv, "cat": "eq%dw" % lv, "tab": tab,
                         "note": nm or "", "def": _W_DEF[lv]})
     # 所有等级的装备（90~150 级：打造产出，无官方固定名，按「等级+部位/类型」记价）。
     # 这几级不在宝宝环的计分 17 类里 → cat 留空，不参与「类别均价」折算（不影响宝宝环的价格）。
     for lv in ALL_GEAR_LEVELS:
         for i, (code, slot) in enumerate(_HI_SLOTS):
             cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
-                        "g": "%d级防具（按部位）" % lv, "cat": "",
+                        "g": "%d级防具（按部位）" % lv, "cat": "", "tab": TAB_G9,
                         "note": "", "def": 0})
         for j, code in enumerate(_HI_WEAPONS):
             cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
-                        "g": "%d级武器（按类型）" % lv, "cat": "",
+                        "g": "%d级武器（按类型）" % lv, "cat": "", "tab": TAB_G9,
                         "note": "", "def": 0})
     for i, nm in enumerate(_SANYAO):
-        cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "note": "", "def": 1.5})
+        cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "tab": TAB_YAO,
+                    "note": "", "def": 1.5})
     for i, nm in enumerate(_PENGREN):
-        cat.append({"id": "pr_%d" % i, "name": nm, "g": "烹饪", "cat": "pengren", "note": "", "def": 1})
+        cat.append({"id": "pr_%d" % i, "name": nm, "g": "烹饪", "cat": "pengren", "tab": TAB_PEN,
+                    "note": "", "def": 1})
     for i, nm in enumerate(_HUAHUI):
-        cat.append({"id": "hh_%d" % i, "name": nm, "g": "花卉（6 种）", "cat": "hua", "note": "", "def": 2})
+        cat.append({"id": "hh_%d" % i, "name": nm, "g": "花卉（6 种）", "cat": "hua", "tab": TAB_HUA,
+                    "note": "", "def": 2})
     for i, nm in enumerate(_YUEQI):
-        cat.append({"id": "yq_%d" % i, "name": nm, "g": "乐器（8 种）", "cat": "yueqi", "note": "", "def": 2})
-    cat.append({"id": "jy1", "name": "一级家具", "g": "家具 / 其他", "cat": "jy1", "note": "按需增删", "def": 2})
-    cat.append({"id": "jy2", "name": "二级家具", "g": "家具 / 其他", "cat": "jy2", "note": "按需增删", "def": 3})
-    cat.append({"id": "zhaoren", "name": "找人", "g": "家具 / 其他", "cat": "zhaoren", "note": "无花费", "def": 0})
-    cat.append({"id": "bysp", "name": "变异宝宝·垃圾", "g": "召唤兽 / 其他", "cat": "bysp", "note": "", "def": 155})
-    cat.append({"id": "bysz", "name": "变异宝宝·指定", "g": "召唤兽 / 其他", "cat": "bysz", "note": "", "def": 0})
-    cat.append({"id": "ptbb", "name": "普通宝宝·指定", "g": "召唤兽 / 其他", "cat": "ptbb", "note": "交错要扣分", "def": 0})
-    cat.append({"id": "giveup", "name": "放弃 / 不交", "g": "召唤兽 / 其他", "cat": "giveup", "note": "", "def": 0})
+        cat.append({"id": "yq_%d" % i, "name": nm, "g": "乐器（8 种）", "cat": "yueqi", "tab": TAB_HUA,
+                    "note": "", "def": 2})
+    cat.append({"id": "jy1", "name": "一级家具", "g": "家具", "cat": "jy1", "tab": TAB_HUA,
+                "note": "按需增删", "def": 2})
+    cat.append({"id": "jy2", "name": "二级家具", "g": "家具", "cat": "jy2", "tab": TAB_HUA,
+                "note": "按需增删", "def": 3})
+    # ---- 以下为全物品扩充：默认价 0 = 等你填；cat 留空 → 不参与宝宝环的类别均价 ----
+    for i, nm in enumerate(_GEM):
+        cat.append({"id": "gem_%d" % i, "name": nm, "g": "宝石（9 种）", "cat": "", "tab": TAB_GEM,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_QIANGHUA):
+        cat.append({"id": "qhs_%d" % i, "name": nm, "g": "强化石（5 种）", "cat": "", "tab": TAB_GEM,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_WUBAO):
+        cat.append({"id": "wb_%d" % i, "name": nm, "g": "五宝（5 种）", "cat": "", "tab": TAB_GEM,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_SHOUJUE_LOW):
+        cat.append({"id": "sk_%d" % i, "name": nm, "g": "魔兽要诀 · 低级", "cat": "", "tab": TAB_SKL,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_SHOUJUE_LOW):
+        cat.append({"id": "skh_%d" % i, "name": "高级" + nm, "g": "魔兽要诀 · 高级", "cat": "", "tab": TAB_SKL,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_NEIDAN):
+        cat.append({"id": "nd_%d" % i, "name": nm, "g": "召唤兽内丹", "cat": "", "tab": TAB_SKL,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_BIANSHEN):
+        cat.append({"id": "bsk_%d" % (i + 1), "name": nm, "g": "变身卡（按等级）", "cat": "", "tab": TAB_SKL,
+                    "note": "", "def": 0})
+    for i, nm in enumerate(_ZALIAO):
+        cat.append({"id": "mat_%d" % i, "name": nm, "g": "其它常用材料", "cat": "", "tab": TAB_MAT,
+                    "note": "", "def": 0})
+    # 跑宝宝环的计分项（不是实体物品，是估价口径）→ 单独一页签，保留给宝宝环盈亏统计用
+    cat.append({"id": "zhaoren", "name": "找人", "g": "跑宝宝环计分项（估价用）", "cat": "zhaoren", "tab": TAB_PH,
+                "note": "无花费", "def": 0})
+    cat.append({"id": "bysp", "name": "变异宝宝·垃圾", "g": "跑宝宝环计分项（估价用）", "cat": "bysp", "tab": TAB_PH,
+                "note": "", "def": 155})
+    cat.append({"id": "bysz", "name": "变异宝宝·指定", "g": "跑宝宝环计分项（估价用）", "cat": "bysz", "tab": TAB_PH,
+                "note": "", "def": 0})
+    cat.append({"id": "ptbb", "name": "普通宝宝·指定", "g": "跑宝宝环计分项（估价用）", "cat": "ptbb", "tab": TAB_PH,
+                "note": "交错要扣分", "def": 0})
+    cat.append({"id": "giveup", "name": "放弃 / 不交", "g": "跑宝宝环计分项（估价用）", "cat": "giveup", "tab": TAB_PH,
+                "note": "", "def": 0})
     return cat
 
 
@@ -259,7 +314,8 @@ def norm_custom(lst):
         if not i or not nm:
             continue
         out.append({"id": i, "name": nm, "g": str(x.get("g") or "自定义")[:24],
-                    "cat": str(x.get("cat") or "")[:16], "note": str(x.get("note") or "")[:40]})
+                    "cat": str(x.get("cat") or "")[:16], "note": str(x.get("note") or "")[:40],
+                    "tab": str(x.get("tab") or "")[:12]})
     return out[:80]
 DEFAULT_GRADES = {"80": 3, "90": 8, "100": 20, "110": 45, "120": 90, "130": 200, "140": 500, "150": 1500}
 # 书 / 铁 分开记价（同一等级的书和铁行情不同）；旧数据只有一份「估价」→ 书、铁都先填那个值，用户再分开改
@@ -326,6 +382,10 @@ def norm_server(d, sid=None):
     return {
         "id": str(d.get("id") or sid or uuid.uuid4().hex[:10]),
         "name": name or "未命名区",
+        # 区分（大区 + 区服）来自区服清单的下拉选择；老数据没有 → 空串（在弹框里选一次即可）
+        "area": str(d.get("area") or "").strip()[:40],
+        "areaId": str(d.get("areaId") or "").strip()[:16],
+        "serverId": str(d.get("serverId") or "").strip()[:16],
         "note": str(d.get("note") or "").strip()[:200],
         "prices": prices,
         "custom": norm_custom(d.get("custom")),
@@ -354,6 +414,34 @@ def load_servers():
     if active and not any(s["id"] == active for s in out):
         active = ""
     return {"activeId": active, "servers": out}
+
+
+def load_areas():
+    """大区 + 区服清单（从藏宝阁子项目抓下来的 cbg/data/servers.json 读，只读）。
+
+    区物价的「区分」从这份清单里选（大区 → 区服 两级下拉），不再手填。
+    返回 {"areas": [{"id","name","servers":[{"id","name"}]}], "fetchedAt": "..."}
+    """
+    try:
+        with open(CBG_SERVERS_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"areas": [], "fetchedAt": "", "message": "没读到区服清单（cbg/data/servers.json）"}
+    out = []
+    for a in (d.get("areas") if isinstance(d.get("areas"), list) else []):
+        if not isinstance(a, dict):
+            continue
+        svs = []
+        for s in (a.get("servers") if isinstance(a.get("servers"), list) else []):
+            if not isinstance(s, dict):
+                continue
+            nm = str(s.get("name") or "").strip()
+            if nm:
+                svs.append({"id": str(s.get("id") or ""), "name": nm})
+        if svs:
+            out.append({"id": str(a.get("id") or ""), "name": str(a.get("name") or "").strip(),
+                        "servers": svs})
+    return {"areas": out, "fetchedAt": str(d.get("fetchedAt") or "")}
 
 
 def save_servers(d):
@@ -581,6 +669,10 @@ class Handler(BaseHTTPRequestHandler):
                                             "books": DEFAULT_BOOKS, "bookSlots": DEFAULT_BOOK_SLOTS,
                                             "irons": DEFAULT_IRONS,
                                             "fruit": DEFAULT_FRUIT, "claimCost": DEFAULT_CLAIM}})
+        if path == "/api/areas":
+            a = load_areas()
+            return self._json({"ok": True, "areas": a["areas"], "fetchedAt": a.get("fetchedAt") or "",
+                               "total": len(a["areas"]), "message": a.get("message") or ""})
         if path == "/api/health":
             return self._json({"ok": True, "app": APP_ID, "name": APP_NAME,
                                "version": APP_VERSION, "ts": int(time.time() * 1000)})
@@ -686,6 +778,15 @@ class Handler(BaseHTTPRequestHandler):
             d = load_servers()
             rec = norm_server(srv)
             rec["updatedAt"] = int(time.time() * 1000)
+            # 「大区 + 区服」唯一（不同大区可能有同名区服）→ 同一个区不重复建两份物价
+            dup = next((x for x in d["servers"]
+                        if x["id"] != rec["id"] and x.get("name") == rec["name"]
+                        and (x.get("area") or "") == (rec.get("area") or "")), None)
+            if dup:
+                return self._json({"ok": False, "dupId": dup["id"],
+                                   "message": "该区已有物价记录：" +
+                                              ((rec.get("area") or "") + " · " if rec.get("area") else "") +
+                                              rec["name"]}, 400)
             idx = next((i for i, x in enumerate(d["servers"]) if x["id"] == rec["id"]), -1)
             if idx >= 0:
                 d["servers"][idx] = rec
