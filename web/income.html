@@ -134,16 +134,17 @@
   .iw em{position:absolute;right:9px;font-style:normal;font-size:11.5px;color:var(--dim);pointer-events:none}
   .iw input{padding-right:24px}
 
-  /* 明细列表：表头 + 行同一套列宽（9 列：序号 / 图标 / 分类 / 物品名称 / 数量 / 单价 / 合计 / 备注 / 删除） */
+  /* 明细列表：表头 + 行同一套列宽（9 列：序号 / 图标 / 物品名称 / 分类 / 数量 / 单价 / 合计 / 备注 / 删除） */
   .ihead,.item{display:grid;
-    grid-template-columns:26px 34px 150px minmax(140px,1.25fr) 58px 80px 78px minmax(84px,1fr) 26px;
+    grid-template-columns:26px 34px minmax(140px,1.25fr) 150px 58px 80px 78px minmax(84px,1fr) 26px;
     gap:6px;align-items:center}
   .ihead{padding:0 7px 6px;font-size:11.5px;color:var(--dim);letter-spacing:.4px;border-bottom:1px solid var(--line)}
   .ihead span:last-child{text-align:center}
   .items{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}
   .item{background:#101c2e;border:1px solid var(--line);border-radius:10px;padding:5px 7px}
   .item .no{font-size:12px;color:#6f83a0;text-align:center;font-variant-numeric:tabular-nums}
-  .item .cat2{font-size:11px;color:#8fb2d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .cat2{font-size:11.5px;color:#8fb2d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    padding:3px 7px;border-radius:6px;background:#0e1a2b;border:1px solid #22314a;text-align:center}
   .item .ic{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px;
     background:#0b1524;border:1px solid #22314a;font-size:14px;color:#4b6484;overflow:hidden}
   .item .ic img{width:28px;height:28px;border-radius:5px;display:block}
@@ -161,21 +162,27 @@
   .pickbtn .pi .bdb{font-size:11px;border-radius:4px}
 
   /* 二级物品弹出面板 */
-  .picker{position:fixed;z-index:200;display:none;flex-direction:column;width:430px;max-width:92vw;
+  .picker{position:fixed;z-index:200;display:none;flex-direction:column;width:470px;max-width:92vw;
     background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid #3c5c88;border-radius:12px;
     box-shadow:0 18px 46px rgba(0,0,0,.6);overflow:hidden}
   .picker.show{display:flex}
   .picker .pk-hd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--dim)}
   .picker .pk-hd b{color:#cfe0f5;font-size:13px;font-weight:700}
   .picker .pk-hd input{flex:1 1 auto;min-width:0;padding:4px 8px;font-size:12.5px}
-  .picker .pk-bd{overflow:auto;max-height:340px;padding:8px 10px 10px}
-  .picker .pk-grp{font-size:11.5px;color:#6f83a0;letter-spacing:.5px;margin:8px 0 5px}
-  .picker .pk-grp:first-child{margin-top:2px}
+  .picker .pk-bd{overflow:auto;max-height:420px;padding:8px 10px 10px}
+  .picker .pk-tab{display:flex;align-items:center;gap:6px;margin:10px 0 5px;padding:3px 8px;border-radius:6px;
+    background:#1b2c46;border-left:3px solid #5aa9ff;font-size:12px;font-weight:700;color:#cfe0f5;letter-spacing:.3px}
+  .picker .pk-tab:first-child{margin-top:2px}
+  .picker .pk-tab i{font-style:normal;font-weight:400;font-size:11px;color:#7d8fa8;margin-left:auto}
+  .picker .pk-mt{flex:0 0 auto;padding:4px 9px;border-radius:8px;border:1px dashed #3c5c88;background:#16273f;
+    color:#cfe0f5;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap}
+  .picker .pk-mt:hover{background:#1e3252;border-color:var(--blue)}
   .picker .pk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
   .picker .pk-item{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:7px;border:1px solid transparent;
     cursor:pointer;font-size:12.5px;color:#dbe7f7;min-width:0}
   .picker .pk-item:hover{background:#1e3252;border-color:#3c70ae}
   .picker .pk-item.on{background:linear-gradient(90deg,#23436e,#1b2f4b);border-color:#3c70ae}
+  .picker .pk-item.hit{background:#1b3350;border-color:#3c70ae}
   .picker .pk-item .pi{width:22px;height:22px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:5px;
     background:#0b1524;border:1px solid #22314a;font-size:11px;color:#7d8fa8;overflow:hidden}
   .picker .pk-item .pi img{width:20px;height:20px;border-radius:4px;display:block}
@@ -285,7 +292,7 @@
           <button class="btn primary" id="btnAddItem">➕ 添加物品收益</button>
         </div>
         <div class="ihead" id="ihead">
-          <span>#</span><span>图标</span><span>分类（大类）</span><span>物品名称</span>
+          <span>#</span><span>图标</span><span>物品名称</span><span>分类（大类）</span>
           <span>数量</span><span>单价（万）</span><span>合计（万）</span><span>备注 / 等级</span><span></span>
         </div>
         <div class="items" id="items"></div>
@@ -558,38 +565,42 @@ function itemsChanged(){
 function itemRow(it, idx){
   const el = document.createElement('div');
   el.className = 'item';
-  // 已保存的记录：按物品名反查它属于哪个大类；不在目录里 → 「其他 · 手动输入」
-  const inCat = CATALOG.some(c => c.name === it.name);
-  let tab0 = it._tab || tabOfName(it.name) || '';
-  if ((it.name || '').trim() && !inCat) tab0 = '__custom__';
-  const src = iconSrc(it.name);
+  /* 只有「物品名称」这一个下拉：点开就是全部 368 个物品（按大类分组 + 可直接搜名字 / 回车选第一个）；
+     大类不再手选 —— 选定物品后由目录反查带出来，不在目录里的记作「其他 · 手动输入」 */
+  const tabOf = () => {
+    const v = (it.name || '').trim();
+    if (!v) return it._manual ? '__custom__' : '';
+    return tabOfName(v) || '__custom__';
+  };
   el.innerHTML =
     '<span class="no">' + (idx + 1) + '</span>' +
     '<span class="ic">' + itemIconHtml(it.name) + '</span>' +
-    '<select class="tb" title="① 先选大类">' +
-      '<option value="">① 先选大类…</option>' +
-      TABS.map(t => '<option value="' + t.k + '"' + (t.k === tab0 ? ' selected' : '') + '>' + esc(t.t) + '</option>').join('') +
-      '<option value="__custom__"' + (tab0 === '__custom__' ? ' selected' : '') + '>其他 · 手动输入</option>' +
-    '</select>' +
     '<span class="pick">' +
-      '<button class="pickbtn none" type="button" title="② 点这里弹出该大类的物品"><span class="pi"></span><span class="pn">② 先选大类</span></button>' +
+      '<button class="pickbtn none" type="button" title="点这里选物品（可直接搜名字）"><span class="pi"></span><span class="pn">选择物品…</span><span class="pca">▾</span></button>' +
       '<input class="nm" placeholder="手动填物品名" />' +
     '</span>' +
+    '<span class="cat2">—</span>' +
     '<input class="qty" type="number" min="0" step="1" title="数量" value="' + esc(it.qty == null ? 1 : it.qty) + '" />' +
     '<input class="pr" type="number" min="0" step="0.01" title="单价（万）" value="' + esc(it.price == null ? 0 : it.price) + '" />' +
     '<span class="sub">0 万</span>' +
     '<input class="nt" placeholder="备注 / 等级" value="' + esc(it.note || '') + '" />' +
     '<button class="x" title="删除这一行">✕</button>';
-  const ic = el.querySelector('.ic'), sub = el.querySelector('.sub');
-  const tb = el.querySelector('.tb'), btn = el.querySelector('.pickbtn'), nm = el.querySelector('.nm');
+  const ic = el.querySelector('.ic'), sub = el.querySelector('.sub'), cat = el.querySelector('.cat2');
+  const btn = el.querySelector('.pickbtn'), nm = el.querySelector('.nm');
   const qty = el.querySelector('.qty'), pr = el.querySelector('.pr'), nt = el.querySelector('.nt');
 
   const setIcon = () => {
     ic.innerHTML = itemIconHtml(it.name);
     btn.querySelector('.pi').innerHTML = it.name ? itemIconHtml(it.name) : '';
-    btn.querySelector('.pn').textContent = it.name || (tab0 === '__custom__' ? '手动填物品名' : (tab0 ? '请选择物品…' : '② 先选大类'));
+    btn.querySelector('.pn').textContent = it.name || '选择物品…';
     btn.classList.toggle('none', !it.name);
     btn.classList.toggle('has', !!it.name);
+  };
+  const setCat = () => {                       // 大类是带出来的，不是选的
+    const t = tabOf();
+    cat.textContent = t ? (t === '__custom__' ? '其他 · 手动输入' : (TAB_TITLE[t] || t)) : '—';
+    cat.classList.toggle('none', !t);
+    nm.style.display = (t === '__custom__') ? '' : 'none';
   };
   const setSub = () => {
     const v = num(it.qty) * num(it.price);
@@ -602,24 +613,12 @@ function itemRow(it, idx){
       if (p > 0){ it.price = p; pr.value = p; setSub(); }
     }
   };
-  /* 大类变了：物品名要跟着清（除非还属于新大类） */
-  tb.addEventListener('change', () => {
-    tab0 = tb.value; it._tab = tab0;
-    if (tab0 !== '__custom__' && tab0){
-      if (!itemsOfTab(tab0).some(c => c.name === it.name)) it.name = '';
-    }
-    nm.style.display = (tab0 === '__custom__') ? '' : 'none';
-    if (tab0 === '__custom__'){ nm.value = it.name || ''; if (!it.name) nm.focus(); }
-    setIcon(); setSub(); autoPrice(); recalc();
-    if (tab0 && tab0 !== '__custom__') openPicker(btn, it, () => { setIcon(); setSub(); autoPrice(); recalc(); });  // 选完大类直接弹出二级物品
-  });
-  btn.addEventListener('click', () => {
-    if (!tab0 || tab0 === '__custom__'){ tb.focus(); return; }
-    openPicker(btn, it, () => { setIcon(); setSub(); autoPrice(); recalc(); });
-  });
+  const refresh = () => { setIcon(); setCat(); setSub(); autoPrice(); recalc(); };
+  btn.addEventListener('click', () => openPicker(btn, it, () => { refresh(); if (tabOf() === '__custom__') nm.focus(); }));
   nm.addEventListener('input', () => {
     it.name = nm.value.trim();
-    setIcon(); setSub(); autoPrice(); recalc();
+    if (tabOfName(it.name)) it._manual = false;      // 填的名字正好在目录里 → 自动归到它的大类
+    setIcon(); setCat(); setSub(); autoPrice(); recalc();
   });
   qty.addEventListener('input', () => { it.qty = num(qty.value); setSub(); recalc(); });
   pr.addEventListener('input', () => { it.price = num(pr.value); setSub(); recalc(); });
@@ -628,8 +627,8 @@ function itemRow(it, idx){
     closePicker();
     CUR.items.splice(idx, 1); itemsChanged();
   });
-  nm.style.display = (tab0 === '__custom__') ? '' : 'none';
-  setIcon();
+  nm.value = (tabOf() === '__custom__') ? (it.name || '') : '';
+  setIcon(); setCat();
   setTimeout(setSub, 0);
   return el;
 }
@@ -642,10 +641,27 @@ function pickerEl(){
   const el = document.createElement('div');
   el.className = 'picker';
   el.innerHTML =
-    '<div class="pk-hd"><b></b><input class="pk-q" placeholder="搜物品名…" /></div>' +
+    '<div class="pk-hd"><b></b><input class="pk-q" placeholder="输入名字找物品（回车选第 1 个）" />' +
+      '<button class="pk-mt" type="button" title="目录里没有的物品，直接填名字">✎ 手动</button></div>' +
     '<div class="pk-bd"></div>';
   document.body.appendChild(el);
   el.querySelector('.pk-q').addEventListener('input', () => paintPicker());
+  el.querySelector('.pk-mt').addEventListener('click', () => {   // 手动输入：关掉面板，直接在行里填名字
+    if (!PK) return;
+    const { it, onPick } = PK;
+    it._manual = true; it.name = '';
+    closePicker();
+    if (onPick) onPick();
+  });
+  el.querySelector('.pk-q').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && PK && PK.first){         // 回车 = 选中搜索到的第 1 个（最快路径）
+      e.preventDefault();
+      const nmv = PK.first.dataset.nm, pick = PK.onPick;
+      PK.it.name = nmv;
+      closePicker();
+      if (pick) pick();
+    }
+  });
   el.addEventListener('mousedown', e => e.stopPropagation());
   PK_EL = el;
   return el;
@@ -657,36 +673,66 @@ function closePicker(){
 function paintPicker(){
   if (!PK) return;
   const { el, it } = PK;
-  const tab = it._tab || tabOfName(it.name);
   const q = (el.querySelector('.pk-q').value || '').trim().toLowerCase();
-  const list = itemsOfTab(tab).filter(c => !q || (c.name + ' ' + (c.note || '') + ' ' + (c.g || '')).toLowerCase().includes(q));
-  el.querySelector('.pk-hd b').textContent = (TAB_TITLE[tab] || '物品') + '（' + itemsOfTab(tab).length + '）';
   const bd = el.querySelector('.pk-bd');
-  if (!list.length){
-    bd.innerHTML = '<div class="pk-empty">' + (q ? '没有匹配「' + esc(q) + '」的物品' : '这个大类下暂无物品') + '</div>';
+  let shown = 0, h = '';
+  /* 一个面板装下全部大类：每个大类一段（深色标题条），段内是物品网格；搜索时跨全部大类过滤
+     排列顺序按「记收益时最常选的」排前面：宝石/兽决/药/烹饪…，装备类放最后（数量多、翻着找慢） */
+  const PK_ORDER = ['gem', 'skl', 'yao', 'pen', 'mat', 'hua', 'ph', 'sh', 'g60', 'g70', 'g80', 'g9'];
+  const tabs = TABS.slice().sort((a, b) => PK_ORDER.indexOf(a.k) - PK_ORDER.indexOf(b.k));
+  /* 「最近用过」：从已保存的收益记录里按日期倒序取最近记过的物品（最多 12 个），放最上面 —— 平时记的就那几样，一点就到 */
+  const recent = [];
+  if (!q){
+    const seen = new Set();
+    for (const d of DAYS){
+      for (const x of (d.items || [])){
+        const n = (x.name || '').trim();
+        if (n && !seen.has(n) && CATALOG.some(c => c.name === n)){ seen.add(n); recent.push(n); }
+        if (recent.length >= 12) break;
+      }
+      if (recent.length >= 12) break;
+    }
+  }
+  const cellHtml = (nm) => {
+    const c = CATALOG.find(x => x.name === nm) || {name: nm};
+    const pv = priceOf(nm);
+    return '<div class="pk-item' + (nm === it.name ? ' on' : '') + '" data-nm="' + esc(nm) + '">' +
+      '<span class="pi">' + itemIconHtml(nm) + '</span>' +
+      '<span class="nm2">' + esc(nm) + '</span>' +
+      '<span class="nt2">' + (pv ? fmt(pv) + '万' : (c.note ? esc(String(c.note).slice(0, 8)) : '')) + '</span></div>';
+  };
+  if (recent.length){
+    h += '<div class="pk-tab">最近用过<i>' + recent.length + ' 项</i></div><div class="pk-grid">' +
+      recent.map(cellHtml).join('') + '</div>';
+  }
+  tabs.forEach(t => {
+    const all = itemsOfTab(t.k).filter(c => !recent.includes(c.name));   // 已出现在「最近用过」的不重复列
+    let arr = all.filter(c => !q || (c.name + ' ' + (c.note || '') + ' ' + (c.g || '')).toLowerCase().includes(q));
+    if (!arr.length) return;
+    if (q){ arr = arr.slice().sort((a, b) => (b.name.startsWith(q) ? 1 : 0) - (a.name.startsWith(q) ? 1 : 0)); }
+    shown += arr.length;
+    h += '<div class="pk-tab">' + esc(t.t) + '<i>' + arr.length + ' 项</i></div><div class="pk-grid">' +
+      arr.map(c => cellHtml(c.name)).join('') + '</div>';
+  });
+  el.querySelector('.pk-hd b').textContent = q
+    ? ('匹配 ' + shown + ' 项')
+    : ('全部物品 ' + CATALOG.length + ' 项');
+  PK.first = null;
+  if (!shown){
+    bd.innerHTML = '<div class="pk-empty">没有匹配「' + esc(q) + '」的物品 —— 点右上角「✎ 手动」直接填名字</div>';
     return;
   }
-  const groups = new Map();
-  list.forEach(c => { const g = c.g || '其它'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); });
-  let h = '';
-  for (const [g, arr] of groups){
-    h += '<div class="pk-grp">' + esc(g) + '</div><div class="pk-grid">';
-    arr.forEach(c => {
-      const pv = priceOf(c.name);
-      h += '<div class="pk-item' + (c.name === it.name ? ' on' : '') + '" data-nm="' + esc(c.name) + '">' +
-        '<span class="pi">' + itemIconHtml(c.name) + '</span>' +
-        '<span class="nm2">' + esc(c.name) + '</span>' +
-        '<span class="nt2">' + (pv ? fmt(pv) + '万' : (c.note ? esc(String(c.note).slice(0, 8)) : '')) + '</span></div>';
-    });
-    h += '</div>';
-  }
   bd.innerHTML = h;
+  bd.scrollTop = 0;
+  PK.first = bd.querySelector('.pk-item');
+  if (q && PK.first) PK.first.classList.add('hit');   // 搜索时第一条高亮（回车就选它）
 }
 function openPicker(btn, it, onPick){
   const el = pickerEl();
   if (PK && PK.btn === btn && el.classList.contains('show')){ closePicker(); return; }   // 再点一次 = 收起
   el.querySelector('.pk-q').value = '';
   PK = {el: el, btn: btn, it: it, onPick: onPick};
+  el.querySelector('.pk-hd b').textContent = '全部物品 ' + CATALOG.length + ' 项';
   paintPicker();
   el.classList.add('show');
   // 贴到按钮右下（下方放不下就翻到上方）
@@ -697,6 +743,13 @@ function openPicker(btn, it, onPick){
   if (top + hh > window.innerHeight - 8) top = Math.max(8, r.top - hh - 6);
   el.style.left = Math.max(8, left) + 'px';
   el.style.top = top + 'px';
+  // 这一行已经有物品 → 把它的位置滚到面板中间（接着改物品时不用自己翻）
+  const curItem = el.querySelector('.pk-item.on');
+  if (curItem){
+    const bd = el.querySelector('.pk-bd');
+    const cr = curItem.getBoundingClientRect(), br = bd.getBoundingClientRect();
+    bd.scrollTop = Math.max(0, bd.scrollTop + (cr.top - br.top) - bd.clientHeight / 2 + cr.height / 2);
+  }
   const qf = el.querySelector('.pk-q');
   setTimeout(() => qf.focus(), 0);
 }
@@ -708,10 +761,12 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
 document.addEventListener('click', e => {
   if (!PK || !PK.el) return;
+  if (!PK.el.contains(e.target)) return;
   const cell = e.target.closest('.pk-item');
-  if (!cell || !PK.el.contains(cell)) return;
+  if (!cell) return;
   const { it, onPick } = PK;
   it.name = cell.dataset.nm;
+  it._manual = false;
   closePicker();
   if (onPick) onPick();
 });
@@ -761,11 +816,11 @@ $('fCoinsNote').addEventListener('input', () => { CUR.coinsNote = $('fCoinsNote'
 $('fCost').addEventListener('input', () => { CUR.cost = num($('fCost').value); recalc(); });
 $('btnAddItem').addEventListener('click', () => {
   CUR.items = CUR.items || [];
-  CUR.items.push({name: '', qty: 1, price: 0, note: '', _tab: ''});
+  CUR.items.push({name: '', qty: 1, price: 0, note: ''});
   itemsChanged();
   const rows = $('items').querySelectorAll('.item');
   const last = rows[rows.length - 1];
-  if (last) last.querySelector('.tb').focus();      // 先选大类
+  if (last){ last.querySelector('.pickbtn').click(); }   // 新加一行直接把「选物品」面板弹出来，点一下就选完
 });
 $('btnNew').addEventListener('click', () => {
   let d = todayStr();
@@ -866,6 +921,11 @@ $('calGrid').addEventListener('click', e => {
 });
 
 if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+load();
+</script>
+</body>
+</html>
+) === '1') document.body.classList.add('embed');
 load();
 </script>
 </body>
