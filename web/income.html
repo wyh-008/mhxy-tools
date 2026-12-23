@@ -11,6 +11,8 @@
     --bg:#0d1420; --bg2:#121c2c; --panel:#172234; --panel2:#1e2b40;
     --line:#2a3a54; --txt:#e8eef8; --dim:#8fa3bd; --gold:#ffcc55;
     --green:#4fd18b; --red:#ff6b6b; --blue:#5aa9ff;
+    /* 全页金额统一配色：盈利(正数)=红，亏损(负数)=绿，0=灰 */
+    --money-pos:#ff6b6b; --money-neg:#4fd18b; --money-zero:#8fa3bd;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;height:100%;background:radial-gradient(1200px 600px at 50% -10%,#1b2b44 0%,var(--bg) 60%);
@@ -48,7 +50,8 @@
     border-radius:12px;padding:10px 15px}
   .kpi .k{font-size:12px;color:var(--dim)}
   .kpi .v{font-size:21px;font-weight:700;margin-top:2px}
-  .kpi .v.gold{color:var(--gold)} .kpi .v.green{color:var(--green)} .kpi .v.blue{color:var(--blue)}
+  /* 金额统一配色：盈利(正数) 红 / 亏损(负数) 绿 / 0 灰 —— 见 --money-* 变量 */
+  .kpi .v.pos{color:var(--money-pos)} .kpi .v.neg{color:var(--money-neg)} .kpi .v.zero{color:var(--money-zero)}
   .kpi .s{font-size:11.5px;color:var(--dim);margin-top:1px}
 
   .card{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -66,8 +69,9 @@
   .drow .d{font-size:13px;font-variant-numeric:tabular-nums}
   .drow .ic{display:flex;gap:2px;margin-left:2px}
   .drow .ic img{width:18px;height:18px;border-radius:4px;background:#0f1b2c}
-  .drow .tt{margin-left:auto;font-size:13px;font-weight:700;color:var(--gold);white-space:nowrap}
-  .drow .tt.neg{color:var(--red)}
+  .drow .tt{margin-left:auto;font-size:13px;font-weight:700;color:var(--money-pos);white-space:nowrap}
+  .drow .tt.neg{color:var(--money-neg)}
+  .drow .tt.zero{color:var(--money-zero)}
   .empty{color:var(--dim);font-size:12.5px;padding:14px;text-align:center;line-height:1.8}
 
   /* 左栏页签：列表 / 日历 */
@@ -85,7 +89,9 @@
   .calhd{display:flex;align-items:center;gap:5px;padding:1px 2px 8px}
   .calhd .cmt{font-size:13.5px;font-weight:700;color:#e8eef8;letter-spacing:.3px;font-variant-numeric:tabular-nums}
   .calhd .csum{margin-left:auto;font-size:11.5px;color:var(--dim);white-space:nowrap}
-  .calhd .csum b{color:var(--gold)}
+  .calhd .csum b{color:var(--money-pos)}
+  .calhd .csum b.neg{color:var(--money-neg)}
+  .calhd .csum b.zero{color:var(--money-zero)}
   .calnav{background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:#cfe0f5;cursor:pointer;
     width:23px;height:23px;line-height:1;font-size:13px;font-family:inherit;padding:0}
   .calnav:hover{border-color:#3f628f}
@@ -98,9 +104,10 @@
   .cd{position:relative;height:52px;border:1px solid var(--line);border-radius:8px;background:#101c2e;
     padding:3px 4px 4px;display:flex;flex-direction:column;overflow:hidden}
   .cd .cn{font-size:11.5px;color:#8fa3bd;font-variant-numeric:tabular-nums;line-height:1.2}
-  .cd .cv{margin-top:auto;font-size:10.5px;font-weight:700;color:var(--red);text-align:right;white-space:nowrap;
+  .cd .cv{margin-top:auto;font-size:10.5px;font-weight:700;color:var(--money-pos);text-align:right;white-space:nowrap;
     font-variant-numeric:tabular-nums}
-  .cd .cv.neg{color:#ff9a9a}
+  .cd .cv.neg{color:var(--money-neg)}
+  .cd .cv.zero{color:var(--money-zero)}
   .cd.out{opacity:.32}
   .cd.has{background:linear-gradient(180deg,#1b3555,#16283f);border-color:#3c70ae;cursor:pointer}
   .cd.has:hover{border-color:#5aa9ff}
@@ -172,15 +179,17 @@
     border-radius:5px;border:1px solid transparent}
   .item input{padding:4px 8px;font-size:13px;width:100%;min-width:0}
   .item select{padding:4px 6px;font-size:12.5px;width:100%;min-width:0}
-  .item .sub{font-size:12.5px;color:var(--gold);text-align:right;white-space:nowrap}
+  .item .sub{font-size:12.5px;color:var(--money-pos);text-align:right;white-space:nowrap}
+  .item .sub.zero{color:var(--money-zero)}
   .item .x{background:transparent;border:1px solid transparent;color:#7d8fa8;cursor:pointer;border-radius:6px;font-size:12px}
   .item .x:hover{color:#ffb3b3;border-color:#5c2f2f}
 
   .sum{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim);
     background:#101c2e;border:1px dashed #2c4463;border-radius:10px;padding:8px 12px}
   .sum b{color:var(--txt);font-size:14px}
-  .sum b.gold{color:var(--gold);font-size:16px}
-  .sum b.neg{color:var(--red)}
+  .sum b.pos{color:var(--money-pos);font-size:16px}
+  .sum b.neg{color:var(--money-neg);font-size:16px}
+  .sum b.zero{color:var(--money-zero);font-size:16px}
   .footbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
   .footbar .st{font-size:12px;color:var(--dim);margin-left:auto}
 
@@ -211,9 +220,9 @@
   </header>
 
   <div class="kpis">
-    <div class="kpi"><div class="k">今日净收益</div><div class="v gold" id="kToday">0</div><div class="s" id="kTodaySub">—</div></div>
-    <div class="kpi"><div class="k">本月净收益</div><div class="v green" id="kMonth">0</div><div class="s" id="kMonthSub">—</div></div>
-    <div class="kpi"><div class="k">累计净收益</div><div class="v blue" id="kAll">0</div><div class="s" id="kAllSub">—</div></div>
+    <div class="kpi"><div class="k">今日净收益</div><div class="v pos" id="kToday">0</div><div class="s" id="kTodaySub">—</div></div>
+    <div class="kpi"><div class="k">本月净收益</div><div class="v pos" id="kMonth">0</div><div class="s" id="kMonthSub">—</div></div>
+    <div class="kpi"><div class="k">累计净收益</div><div class="v pos" id="kAll">0</div><div class="s" id="kAllSub">—</div></div>
     <div class="kpi"><div class="k">记录天数</div><div class="v" id="kDays">0</div><div class="s" id="kDaysSub">—</div></div>
   </div>
 
@@ -271,7 +280,7 @@
           <span>物品 <b id="sumItems">0</b> 万</span>
           <span>梦幻币 <b id="sumCoins">0</b> 万</span>
           <span>支出 <b id="sumCost">0</b> 万</span>
-          <span style="margin-left:auto">当天净收益 <b class="gold" id="sumTotal">0</b> 万</span>
+          <span style="margin-left:auto">当天净收益 <b class="pos" id="sumTotal">0</b> 万</span>
         </div>
 
         <div class="footbar">
@@ -293,6 +302,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num = v => { const x = Number(v); return isFinite(x) ? x : 0; };
 const fmt = v => { const x = num(v); return (Math.round(x * 100) / 100).toString(); };
+/* 金额统一配色（全页一致）：盈利(正数)=红 pos / 亏损(负数)=绿 neg / 0=灰 zero */
+const moneyCls = v => { const x = num(v); return x > 0 ? 'pos' : (x < 0 ? 'neg' : 'zero'); };
 
 let DAYS = [];        // 已保存的记录（日期倒序）
 let ICONS = {};       // 物品名 -> 图标地址
@@ -390,11 +401,11 @@ function blankDay(date){
 
 /* ---------- KPI / 列表 / 柱状 ---------- */
 function renderKpis(s){
-  $('kToday').textContent = fmt(s.today || 0) + ' 万';
+  $('kToday').textContent = fmt(s.today || 0) + ' 万'; $('kToday').className = 'v ' + moneyCls(s.today || 0);
   $('kTodaySub').textContent = s.todayDate || todayStr();
-  $('kMonth').textContent = fmt(s.month || 0) + ' 万';
+  $('kMonth').textContent = fmt(s.month || 0) + ' 万'; $('kMonth').className = 'v ' + moneyCls(s.month || 0);
   $('kMonthSub').textContent = (s.monthLabel || '') + ' 本月合计';
-  $('kAll').textContent = fmt(s.all || 0) + ' 万';
+  $('kAll').textContent = fmt(s.all || 0) + ' 万'; $('kAll').className = 'v ' + moneyCls(s.all || 0);
   $('kAllSub').textContent = '全部记录净收益';
   $('kDays').textContent = (s.days != null ? s.days : DAYS.length) + ' 天';
   $('kDaysSub').textContent = DAYS.length ? ('最近：' + DAYS[0].date) : '还没有记录';
@@ -420,7 +431,7 @@ function renderList(){
     return '<div class="drow' + (CUR && CUR.date === d.date && !CUR._new ? ' on' : '') + '" data-date="' + esc(d.date) + '">' +
       '<span class="d">' + esc(d.date) + '</span>' +
       '<span class="ic">' + ics + '</span>' +
-      '<span class="tt' + (tot < 0 ? ' neg' : '') + '">' + fmt(tot) + ' 万</span></div>';
+      '<span class="tt ' + moneyCls(tot) + '">' + fmt(tot) + ' 万</span></div>';
   }).join('');
 }
 /* ---------- 左栏页签 + 日历（把当天净收益写在日期格子里） ---------- */
@@ -477,11 +488,11 @@ function renderCal(){
     }
     html += '<div class="' + cls.join(' ') + '" data-date="' + k + '" title="' + esc(tip) + '">' +
       '<span class="cn">' + dt.getDate() + '</span>' +
-      (rec ? '<span class="cv' + (tot < 0 ? ' neg' : '') + '">' + calMoney(tot) + '</span>' : '') +
+      (rec ? '<span class="cv ' + moneyCls(tot) + '">' + calMoney(tot) + '</span>' : '') +
     '</div>';
   }
   $('calMonth').textContent = CAL.y + ' 年 ' + p2(CAL.m) + ' 月';
-  $('calSum').innerHTML = '本月 <b>' + fmt(msum) + '</b> 万';
+  $('calSum').innerHTML = '本月 <b class="' + moneyCls(msum) + '">' + fmt(msum) + '</b> 万';
   $('calGrid').innerHTML = html;
 }
 
@@ -535,7 +546,7 @@ function itemRow(it, idx){
   const setSub = () => {
     const v = num(it.qty) * num(it.price);
     sub.textContent = fmt(v) + ' 万';
-    sub.style.color = (v ? 'var(--gold)' : 'var(--dim)');
+    sub.className = 'sub ' + moneyCls(v);
   };
   const autoPrice = () => {                   // 单价空着 → 自动带出「当前区物价」的价
     if (!num(it.price)){
@@ -665,7 +676,7 @@ function recalc(){
   $('sumCost').textContent = fmt(CUR.cost);
   const el = $('sumTotal');
   el.textContent = fmt(tTotal);
-  el.className = tTotal < 0 ? 'neg' : 'gold';
+  el.className = moneyCls(tTotal);
 }
 function renderEditor(){
   if (!CUR) CUR = blankDay();
