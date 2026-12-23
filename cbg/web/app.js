@@ -169,8 +169,10 @@ function startLoginPoll() {
       }
 
       const el = j.elapsed || 0;
-      if (!j.qr && el < 25) {
-        setLoginStatus('正在加载二维码…', '');
+      // 实测（2026-12-23）：冷启动 Chrome + 打开登录页 + 页面拉二维码接口，慢时要 20~30 秒，
+      // 旧门槛 25 秒会把「还在正常加载」误报成「二维码没加载出来」（用户看到的就是这个）。
+      if (!j.qr && el < 90) {
+        setLoginStatus(el > 12 ? '正在加载二维码…（首次打开稍慢，请稍候，最长等 90 秒）' : '正在加载二维码…', '');
       } else if (!j.qr) {
         qs('loginQrMask').hidden = false;
         qs('loginQrMaskText').textContent = '二维码没加载出来';

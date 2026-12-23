@@ -64,6 +64,8 @@ function dlog(...args) {
 }
 
 let S = null;   // { child, port, mode, tabId, qr, startedAt, baseNames, confirmTries, sawScanned, failAt, lastError }
+/** 「迟迟没二维码就自动重开登录浏览器」的节流时间戳（模块级：换 S 之后也仍生效，避免反复重开） */
+let _qrRestartAt = 0;
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /**
@@ -126,18 +128,29 @@ async function grabQr(port, reuseSend = null) {
   try {
     const r = await evaluate(send, `(() => {
       let best = null;
+      /**
+       * 只认「真二维码」：必须是 data: 图（页面把二维码画成 img）/ 类名带 qr，且近似正方形、边长 >= 100。
+       * 踩坑（2026-12-23 实测）：页面里还有 118x31、134x31 的"扫码按钮"小图，src 也是 data:image
+       * （长度 4330、4186 > 500），旧判据把它们当二维码发给弹框 → 弹框里显示一枚小烂图，
+       * 而且因为 S.qr 一开始就"有值了"，真正的大二维码出来前界面看着像卡住。
+       */
+      const isSquareQr = (w, h) => w >= 100 && h >= 100 && (w / h) >= 0.8 && (w / h) <= 1.25;
       document.querySelectorAll('img').forEach(el => {
         const rc = el.getBoundingClientRect();
+        const w = Math.round(rc.width), h = Math.round(rc.height);
         const src = String(el.src || '');
         const isQr = src.startsWith('data:image') || /qrcode|qr/i.test(el.className || '');
-        if (!src || (!isQr && (rc.width < 90 || rc.height < 90))) return;
-        if (isQr && src.length < 500) return;                 // 占位小图不算
-        const score = (src.startsWith('data:image') ? 1000 : 0) + Math.min(rc.width || 160, rc.height || 160);
-        if (!best || score > best.score) best = { src, w: Math.round(rc.width), h: Math.round(rc.height), score };
+        if (!src || !isQr) return;
+        if (src.length < 1200) return;                        // 小图标 / 占位图不算
+        if (!isSquareQr(w, h)) return;                        // 非正方形 → 不是二维码
+        const score = w * h;
+        if (!best || score > best.score) best = { src, w, h, score };
       });
       if (best && best.src) return { kind: 'img', src: best.src, w: best.w, h: best.h };
       const cv = document.querySelector('canvas');
-      if (cv) { try { return { kind: 'canvas', src: cv.toDataURL('image/png'), w: cv.width, h: cv.height }; } catch (e) {} }
+      if (cv && isSquareQr(cv.width, cv.height)) {
+        try { return { kind: 'canvas', src: cv.toDataURL('image/png'), w: cv.width, h: cv.height }; } catch (e) {}
+      }
       return { kind: 'loading', text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 120) };
     })()`, { timeoutMs: 5000 });
     return r || null;
@@ -358,6 +371,7 @@ function dirSize(dir) {
 
 /** 打开登录浏览器（headless 无窗口；mode='window' 则显示窗口），立即返回，不等二维码 */
 export async function startLogin({ mode = 'headless', force = false } = {}) {
+  if (!force) _qrRestartAt = 0;                // 用户主动发起的登录：允许"没二维码就自动重开"再生效
   if (S && !force) {
     // 复用前先确认那个浏览器还活着：否则会把"已经死掉的会话"再交给界面，
     // 弹框里就是一张过期二维码 + 永远等不到结果（踩坑 2026-11-30）。
@@ -815,6 +829,30 @@ async function pollLoginInner() {
   // 现在改成**后台跑**（下面 probeQrState），poll 立刻返回；探测结果回来再更新 S.qrProbe/qrDead。
   probeQrState(owner0, String(st?.text || ''));
   const elapsed = Math.round((Date.now() - S.startedAt) / 1000);
+
+  // 二维码迟迟出不来 → 自动重开一次登录浏览器（保底手段）。
+  // 实测（2026-12-23）：冷启动 Chrome + 打开登录页 + 页面自己拉二维码接口，
+  // 慢的时候要 20~30 秒（probe: 29119ms），以前前端 25 秒就报「二维码没加载出来」，
+  // 用户看到的就是"一直加载不出来"。现在前端放宽到 90 秒，这里再加一道自动重开。
+  if (!S.qr && elapsed >= 45 && Date.now() - _qrRestartAt > 90000) {
+    _qrRestartAt = Date.now();
+    dlog('poll: 45 秒仍无二维码，自动重开登录浏览器');
+    rel();
+    const again = await startLogin({ mode: S.mode, force: true }).catch(() => null);
+    if (again && again.ok) {
+      return {
+        ok: true, loggedIn: false, active: true, phase: 'waiting', qr: again.qr || null,
+        elapsed: 0, leftSec: 180,
+        hint: again.qr ? '' : '二维码加载较慢，已自动重新打开登录页，请稍候…',
+      };
+    }
+    _qrRestartAt = 0;
+    return {
+      ok: true, loggedIn: false, active: true, phase: 'failed', canRetry: true, needRestart: true,
+      error: '登录浏览器打不开（' + ((again && again.error) || '未知原因') + '），请关闭弹框后重新点登录',
+    };
+  }
+
   // 一旦扫过码（或已尝试过确认），二维码就不再是限制条件：手机那边已经确认完，
   // 这时再去刷新二维码只会把登录进度整条弄丢（踩坑 2026-11-30）。
   const leftSec = (S.sawScanned || S.confirmTries > 0) ? 600 : Math.max(0, 180 - elapsed);
