@@ -36,6 +36,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import unquote
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -56,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -112,6 +113,112 @@ def save_rounds(lst):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"rounds": lst}, f, ensure_ascii=False, indent=1)
         os.replace(tmp, ROUNDS_FILE)
+
+
+# ---------- 收益统计（data/income.json）----------
+# {"version":1,"days":[{"date":"2026-12-24","note":"","coins":0.0,"coinsNote":"","cost":0.0,
+#    "items":[{"name":"黑宝石","qty":1,"price":0.0,"note":""}],
+#    "itemTotal":0.0,"total":0.0,"createdAt":ms,"updatedAt":ms}]}
+# 金额统一用「万梦幻币」口径（和区物价一列一致：22.5 = 22.5 万）；total = 物品合计 + 梦幻币 - 支出
+INCOME_FILE = os.path.join(DATA_DIR, "income.json")
+ICON_DIR = os.path.join(WEB_DIR, "icons")
+
+
+def load_income():
+    try:
+        with open(INCOME_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"version": 1, "days": []}
+    days = d.get("days") if isinstance(d, dict) else None
+    return {"version": 1, "days": days if isinstance(days, list) else []}
+
+
+def save_income(d):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = INCOME_FILE + ".tmp"
+    with _wlock:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, INCOME_FILE)
+
+
+def _fnum(v, nd=4):
+    """安全转 float（空/NaN/inf 一律当 0）。"""
+    try:
+        x = float(v)
+    except Exception:
+        return 0.0
+    if x != x or x in (float("inf"), float("-inf")):
+        return 0.0
+    return round(x, nd)
+
+
+def load_icons():
+    """物品小图标索引（web/icons/index.json）：{"黑宝石": "icons/黑宝石.jpg"}。
+    图标来源：官网 游戏资料-物品-宝石页（xyq.163.com/introduce/dj008.html，官方 80x80 图标）。"""
+    try:
+        with open(os.path.join(ICON_DIR, "index.json"), "r", encoding="utf-8") as f:
+            d = json.load(f)
+        ic = d.get("icons") if isinstance(d, dict) else None
+        return ic if isinstance(ic, dict) else {}
+    except Exception:
+        return {}
+
+
+def _is_date(s):
+    """YYYY-MM-DD（不引 re：逐位判，避免给一份零依赖脚本再加 import）。"""
+    s = str(s or "")
+    return (len(s) == 10 and s[4] == "-" and s[7] == "-"
+            and s[:4].isdigit() and s[5:7].isdigit() and s[8:].isdigit())
+
+
+def norm_income_day(body):
+    """一天的收益记录：date 必填（同一天只留一条，保存即覆盖），items 为物品明细。"""
+    date = str(body.get("date") or "").strip()
+    if not _is_date(date):
+        return None, "日期格式应为 YYYY-MM-DD（例：2026-12-24）"
+    items = []
+    for it in (body.get("items") or []):
+        if not isinstance(it, dict):
+            continue
+        nm = str(it.get("name") or "").strip()[:40]
+        qty = _fnum(it.get("qty") or 1)
+        if not nm or qty <= 0:
+            continue
+        items.append({"name": nm, "qty": qty, "price": max(0.0, _fnum(it.get("price"))),
+                      "note": str(it.get("note") or "").strip()[:60]})
+    coins = _fnum(body.get("coins"))
+    cost = max(0.0, _fnum(body.get("cost")))
+    item_total = round(sum(it["qty"] * it["price"] for it in items), 4)
+    now = int(time.time() * 1000)
+    return {
+        "date": date,
+        "note": str(body.get("note") or "").strip()[:120],
+        "coins": coins,
+        "coinsNote": str(body.get("coinsNote") or "").strip()[:60],
+        "cost": cost,
+        "items": items,
+        "itemTotal": item_total,
+        "total": round(item_total + coins - cost, 4),
+        "updatedAt": now,
+    }, ""
+
+
+def income_summary(days):
+    """今日 / 本月 / 累计 汇总（万梦幻币）。"""
+    today = time.strftime("%Y-%m-%d")
+    month = time.strftime("%Y-%m")
+    t_day = t_month = t_all = 0.0
+    for x in days:
+        v = _fnum(x.get("total"))
+        t_all += v
+        if str(x.get("date") or "").startswith(month):
+            t_month += v
+        if str(x.get("date") or "") == today:
+            t_day += v
+    return {"today": round(t_day, 4), "month": round(t_month, 4), "all": round(t_all, 4),
+            "todayDate": today, "monthLabel": month, "days": len(days)}
 
 
 # ---------- 区物价（data/servers.json）----------
@@ -176,7 +283,7 @@ _YUEQI = ["琵琶", "笛子", "唢呐", "竖琴", "编钟", "萧", "钹", "木�
 
 # ---- 全物品（2026-12：物价维护是「全物品物价」，不再只围着跑宝宝环的 17 个计分类别转）----
 _GEM = ["太阳石", "月亮石", "光芒石", "黑宝石", "红玛瑙", "舍利子", "翡翠石", "神秘石", "星辉石"]
-_QIANGHUA = ["青龙石", "白虎石", "朱雀石", "玄武石", "麒麟石"]
+_QIANGHUA = ["青龙石", "白虎石", "朱雀石", "玄武石"]   # 官方只有 4 种（无「麒麟石」，2026-12-24 删）
 _WUBAO = ["金刚石", "定魂珠", "夜光珠", "龙鳞", "避水珠"]
 _SHOUJUE_LOW = ["必杀", "连击", "偷袭", "吸血", "夜战", "神佑复生", "法术暴击", "法术连击",
                 "法术波动", "魔之心", "敏捷", "防御", "冥思", "幸运", "毒", "强壮"]
@@ -727,6 +834,22 @@ class Handler(BaseHTTPRequestHandler):
         with open(p, "rb") as f:
             return self._send(200, f.read(), "text/html; charset=utf-8")
 
+    _CTYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+               ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+               ".json": "application/json; charset=utf-8"}
+
+    def _static_web(self, rel):
+        """web/ 下的静态文件（物品小图标等）：只允许 web 目录内，拒绝 .. 穿越。
+        rel 是浏览器发来的原始路径 —— 中文文件名是 percent-encode 过的（黑宝石.jpg →
+        %E9%BB%91%E5%AE%9D%E7%9F%B3.jpg），先解码再找文件。"""
+        rel = unquote(rel).replace("\\", "/").lstrip("/")
+        full = os.path.normpath(os.path.join(WEB_DIR, rel))
+        if not full.startswith(WEB_DIR) or not os.path.isfile(full):
+            return self._json({"ok": False, "message": "没有这个文件：" + rel}, 404)
+        ctype = self._CTYPES.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
+        with open(full, "rb") as f:
+            return self._send(200, f.read(), ctype)
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         # /         -> 首页（梦幻西游工具助手：工具列表）
@@ -739,6 +862,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._page("index.html")
         if path in ("/prices", "/prices.html"):
             return self._page("prices.html")
+        if path in ("/income", "/income.html"):
+            return self._page("income.html")
+        if path.startswith("/icons/"):
+            # 物品小图标（收益统计里用）——官方宝石图标放 web/icons/
+            return self._static_web(path)
         if path == "/cbg":
             # 少了结尾斜杠时页面里的相对路径（style.css / app.js）会跑到根上 → 统一补斜杠
             self.send_response(302)
@@ -774,6 +902,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "rounds": rs, "total": len(rs)})
         if path == "/api/rounds.csv":
             return self._export_csv(load_rounds())
+        if path == "/api/income":
+            days = sorted(load_income()["days"], key=lambda x: str(x.get("date") or ""), reverse=True)
+            return self._json({"ok": True, "days": days, "total": len(days),
+                               "icons": load_icons(), "summary": income_summary(days),
+                               "unit": "万"})
+        if path == "/api/income.csv":
+            return self._export_income_csv(load_income()["days"])
         if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
         return self._json({"ok": False, "message": "未知接口：" + path}, 404)
@@ -807,6 +942,34 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
         self.send_header("Content-Disposition", 'attachment; filename="mhxy-tools-rounds.csv"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except Exception:
+            pass
+
+    def _export_income_csv(self, days):
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\r\n")
+        w.writerow(["日期", "物品/项目", "数量", "单价(万)", "小计(万)", "梦幻币(万)", "梦幻币来源",
+                    "支出(万)", "当天净收益(万)", "备注"])
+        for x in sorted(days, key=lambda y: str(y.get("date") or "")):
+            date = x.get("date") or ""
+            items = x.get("items") if isinstance(x.get("items"), list) else []
+            base = [x.get("coins", 0), x.get("coinsNote", ""), x.get("cost", 0), x.get("total", 0)]
+            if not items:
+                w.writerow([date, "（无物品明细）", "", "", ""] + base + [x.get("note", "")])
+                continue
+            for it in items:
+                sub = round(_fnum(it.get("qty")) * _fnum(it.get("price")), 4)
+                w.writerow([date, it.get("name", ""), it.get("qty", ""), it.get("price", ""), sub]
+                           + base + [it.get("note") or x.get("note") or ""])
+        data = ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM 让 Excel 正确识别中文
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="mhxy-tools-income.csv"')
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -860,6 +1023,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "message": "没有这条战绩：" + rid}, 404)
             save_rounds(new)
             return self._json({"ok": True, "rounds": new, "total": len(new)})
+        if path == "/api/income/save":
+            rec, err = norm_income_day(body)
+            if err:
+                return self._json({"ok": False, "message": err}, 400)
+            d = load_income()
+            idx = next((i for i, x in enumerate(d["days"]) if str(x.get("date")) == rec["date"]), -1)
+            if idx >= 0:      # 同一天只留一条 → 保存即覆盖（保留首次创建时间）
+                rec["createdAt"] = d["days"][idx].get("createdAt") or rec["updatedAt"]
+                d["days"][idx] = rec
+            else:
+                rec["createdAt"] = rec["updatedAt"]
+                d["days"].append(rec)
+            d["days"].sort(key=lambda x: str(x.get("date") or ""), reverse=True)
+            save_income(d)
+            return self._json({"ok": True, "day": rec, "days": d["days"], "total": len(d["days"]),
+                               "summary": income_summary(d["days"])})
+        if path == "/api/income/delete":
+            date = str(body.get("date") or "")
+            d = load_income()
+            new = [x for x in d["days"] if str(x.get("date")) != date]
+            if len(new) == len(d["days"]):
+                return self._json({"ok": False, "message": "没有这一天的记录：" + date}, 404)
+            save_income({"version": 1, "days": new})
+            return self._json({"ok": True, "days": new, "total": len(new),
+                               "summary": income_summary(new)})
         if path == "/api/servers/save":
             srv = body.get("server") if isinstance(body.get("server"), dict) else body
             name = str(srv.get("name") or "").strip()

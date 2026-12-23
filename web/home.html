@@ -91,8 +91,8 @@
 
   /* ---------- 右侧内嵌面板（藏宝阁查询等，不再另开页面/窗口） ---------- */
   .content.full{padding:0;overflow:hidden}          /* 内嵌时不留白边，工具自己管滚动 */
-  #viewCbg{height:100%;min-height:0}
-  #viewCbg iframe{width:100%;height:100%;border:0;display:block;background:transparent}
+  #viewCbg,#viewIncome{height:100%;min-height:0}
+  #viewCbg iframe,#viewIncome iframe{width:100%;height:100%;border:0;display:block;background:transparent}
 
   @media (max-width:900px){
     .app{flex-direction:column}
@@ -119,6 +119,7 @@
       <a class="navitem active" href="#home" data-view="home"><span class="ni">🏠</span><span class="nt">首页</span></a>
       <a class="navitem" href="/paohuan"><span class="ni">🐾</span><span class="nt">跑宝宝环助手</span></a>
       <a class="navitem" href="/prices"><span class="ni">💰</span><span class="nt">区物价维护</span></a>
+      <a class="navitem" href="#income" data-view="income"><span class="ni">💎</span><span class="nt">收益统计</span><span class="badge">新</span></a>
       <a class="navitem" href="#cbg" data-view="cbg"><span class="ni">🔍</span><span class="nt">藏宝阁查询</span></a>
       <div class="navhd">更多</div>
       <span class="navitem soon"><span class="ni">🧪</span><span class="nt">更多工具</span><span class="badge soon">待补</span></span>
@@ -170,6 +171,15 @@
         <span class="go">打开工具 →</span>
       </a>
 
+      <a class="row2" href="#income" data-view="income">
+        <div class="ico">💎</div>
+        <div class="txt">
+          <b>收益统计 <em>新增</em></b>
+          <p>按天记收益：物品收益明细（数量 × 单价，带官方物品小图标，选物品自动带出区物价单价）+ 梦幻币收益 + 支出，自动算出当天净收益；今日 / 本月 / 累计汇总、近 14 天柱状、CSV 导出。</p>
+        </div>
+        <span class="go">打开工具 →</span>
+      </a>
+
       <a class="row2" href="#cbg" data-view="cbg">
         <div class="ico">🔍</div>
         <div class="txt">
@@ -182,6 +192,11 @@
     </div>
 
     <footer>梦幻西游 · 工具助手 · 本机服务 127.0.0.1:7810</footer>
+   </div>
+
+   <!-- 收益统计：内嵌在右侧（懒加载，第一次点开才请求） -->
+   <div id="viewIncome" hidden>
+     <iframe id="incomeFrame" title="收益统计" src="about:blank"></iframe>
    </div>
 
    <!-- 藏宝阁查询：内嵌在右侧（懒加载，第一次点开才请求） -->
@@ -231,16 +246,18 @@ function loadRounds(){
     $('kRounds').textContent = (d && d.total != null) ? d.total : 0;
   }).catch(() => {});
 }
-/* ---------- 右侧内嵌视图（藏宝阁查询：不跳页 / 不另开窗口，直接在右边展开） ---------- */
-const VIEWS = { home: 'viewHome', cbg: 'viewCbg' };
+/* ---------- 右侧内嵌视图（收益统计 / 藏宝阁查询：不跳页 / 不另开窗口，直接在右边展开） ---------- */
+const VIEWS = { home: 'viewHome', income: 'viewIncome', cbg: 'viewCbg' };
+const FRAMES = { income: ['incomeFrame', '/income?embed=1'], cbg: ['cbgFrame', '/cbg/?embed=1'] };
 function showView(key, push){
   if (!VIEWS[key]) key = 'home';
   for (const k of Object.keys(VIEWS)) $(VIEWS[k]).hidden = (k !== key);
   $('content').classList.toggle('full', key !== 'home');   // 内嵌时去掉内容区白边，工具自己管滚动
   document.querySelectorAll('.navitem[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === key));
-  if (key === 'cbg'){
-    const f = $('cbgFrame');
-    if (!f.dataset.loaded){ f.src = '/cbg/?embed=1'; f.dataset.loaded = '1'; }   // 懒加载：第一次点开才拉
+  if (FRAMES[key]){
+    const fid = FRAMES[key][0], url = FRAMES[key][1];
+    const f = $(fid);
+    if (!f.dataset.loaded){ f.src = url; f.dataset.loaded = '1'; }   // 懒加载：第一次点开才拉
   }
   if (push !== false) history.replaceState(null, '', key === 'home' ? location.pathname : ('#' + key));
   $('content').scrollTop = 0;

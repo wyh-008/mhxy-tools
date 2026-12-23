@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>收益统计 · 梦幻西游工具助手</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111c2e'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%23ffcc55'%3E%F0%9F%92%8E%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0d1420; --bg2:#121c2c; --panel:#172234; --panel2:#1e2b40;
+    --line:#2a3a54; --txt:#e8eef8; --dim:#8fa3bd; --gold:#ffcc55;
+    --green:#4fd18b; --red:#ff6b6b; --blue:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:radial-gradient(1200px 600px at 50% -10%,#1b2b44 0%,var(--bg) 60%);
+    color:var(--txt);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:14px}
+  a{color:var(--blue);text-decoration:none}
+  input,select,textarea{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:6px 9px;font-size:13.5px;outline:none;font-family:inherit}
+  input:focus,select:focus{border-color:var(--blue)}
+  input[type=number]{text-align:center}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+  .wrap{max-width:1560px;margin:0 auto;padding:12px 16px 18px;display:flex;flex-direction:column;gap:12px}
+  body.embed .wrap{padding:10px 14px 16px}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0;letter-spacing:1px}
+  h1 small{font-size:12px;color:var(--dim);font-weight:400;margin-left:8px}
+  .ctrl{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+  .back{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:8px;padding:5px 11px;font-size:13px;color:#cfe0f5}
+  .back:hover{border-color:#3f628f}
+  body.embed .back.home{display:none}
+  .saved{font-size:12px;color:var(--dim)}
+
+  .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 12px;
+    font-size:13px;cursor:pointer;font-family:inherit}
+  .btn:hover{border-color:#3f628f;background:#22324a}
+  .btn.primary{background:linear-gradient(180deg,#2f5d97,#234a7c);border-color:#3c70ae;color:#eaf3ff;font-weight:600}
+  .btn.primary:hover{background:linear-gradient(180deg,#376cb0,#28538a)}
+  .btn.danger{color:#ffb3b3;border-color:#5c2f2f}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .kpi{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);
+    border-radius:12px;padding:10px 15px}
+  .kpi .k{font-size:12px;color:var(--dim)}
+  .kpi .v{font-size:21px;font-weight:700;margin-top:2px}
+  .kpi .v.gold{color:var(--gold)} .kpi .v.green{color:var(--green)} .kpi .v.blue{color:var(--blue)}
+  .kpi .s{font-size:11.5px;color:var(--dim);margin-top:1px}
+
+  .card{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:12px;align-items:start}
+  .hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;color:#c9d7e8;font-weight:700}
+  .hd .sp{margin-left:auto;font-weight:400;font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}
+  .hd input{padding:4px 8px;font-size:12.5px;width:150px}
+  .bd{padding:10px 12px}
+
+  /* 左：日期列表 */
+  #days{max-height:560px;overflow:auto;padding:6px}
+  .drow{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid transparent;border-radius:10px;cursor:pointer}
+  .drow:hover{background:#1b2941;border-color:#2c4463}
+  .drow.on{background:linear-gradient(90deg,#23436e,#1b2f4b);border-color:#3c70ae}
+  .drow .d{font-size:13px;font-variant-numeric:tabular-nums}
+  .drow .ic{display:flex;gap:2px;margin-left:2px}
+  .drow .ic img{width:18px;height:18px;border-radius:4px;background:#0f1b2c}
+  .drow .tt{margin-left:auto;font-size:13px;font-weight:700;color:var(--gold);white-space:nowrap}
+  .drow .tt.neg{color:var(--red)}
+  .empty{color:var(--dim);font-size:12.5px;padding:14px;text-align:center;line-height:1.8}
+
+  /* 近 14 天迷你柱 */
+  .bars{display:flex;align-items:flex-end;gap:6px;height:74px;padding:10px 12px 2px;border-bottom:1px solid var(--line)}
+  .bars .b{flex:1 1 0;min-width:8px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%}
+  .bars .b i{display:block;width:100%;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#4a86cf,#2a4f7c);min-height:2px}
+  .bars .b i.zero{background:#22314a}
+  .bars .b span{font-size:10px;color:#6f83a0;white-space:nowrap}
+
+  /* 右：当天明细编辑 */
+  .frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .frow label{font-size:12.5px;color:var(--dim);flex:0 0 auto}
+  .frow .grow{flex:1 1 180px;min-width:0}
+  .frow input[type=number]{width:96px}
+  .iw{position:relative;display:inline-flex;align-items:center}
+  .iw em{position:absolute;right:9px;font-style:normal;font-size:11.5px;color:var(--dim);pointer-events:none}
+  .iw input{padding-right:24px}
+
+  /* 明细列表：表头 + 行同一套列宽（9 列：序号 / 图标 / 分类 / 物品名称 / 数量 / 单价 / 合计 / 备注 / 删除） */
+  .ihead,.item{display:grid;
+    grid-template-columns:26px 34px 150px minmax(140px,1.25fr) 58px 80px 78px minmax(84px,1fr) 26px;
+    gap:6px;align-items:center}
+  .ihead{padding:0 7px 6px;font-size:11.5px;color:var(--dim);letter-spacing:.4px;border-bottom:1px solid var(--line)}
+  .ihead span:last-child{text-align:center}
+  .items{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}
+  .item{background:#101c2e;border:1px solid var(--line);border-radius:10px;padding:5px 7px}
+  .item .no{font-size:12px;color:#6f83a0;text-align:center;font-variant-numeric:tabular-nums}
+  .item .cat2{font-size:11px;color:#8fb2d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .ic{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px;
+    background:#0b1524;border:1px solid #22314a;font-size:14px;color:#4b6484;overflow:hidden}
+  .item .ic img{width:28px;height:28px;border-radius:5px;display:block}
+  .item .pick{display:flex;min-width:0;gap:4px}
+  .item .pick select,.item .pick input{flex:1 1 auto;min-width:0}
+  .pickbtn{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;background:var(--panel2);color:var(--txt);
+    border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:13px;font-family:inherit;cursor:pointer;
+    text-align:left;overflow:hidden;white-space:nowrap}
+  .pickbtn:hover{border-color:var(--blue)}
+  .pickbtn.has{border-color:#3c70ae}
+  .pickbtn .pn{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;color:#dbe7f7}
+  .pickbtn.none .pn{color:#7d8fa8}
+  .pickbtn .pi{width:20px;height:20px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:11px;border-radius:4px;overflow:hidden}
+  .pickbtn .pi img{width:20px;height:20px;border-radius:4px;display:block}
+  .pickbtn .pi .bdb{font-size:11px;border-radius:4px}
+
+  /* 二级物品弹出面板 */
+  .picker{position:fixed;z-index:200;display:none;flex-direction:column;width:430px;max-width:92vw;
+    background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid #3c5c88;border-radius:12px;
+    box-shadow:0 18px 46px rgba(0,0,0,.6);overflow:hidden}
+  .picker.show{display:flex}
+  .picker .pk-hd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--dim)}
+  .picker .pk-hd b{color:#cfe0f5;font-size:13px;font-weight:700}
+  .picker .pk-hd input{flex:1 1 auto;min-width:0;padding:4px 8px;font-size:12.5px}
+  .picker .pk-bd{overflow:auto;max-height:340px;padding:8px 10px 10px}
+  .picker .pk-grp{font-size:11.5px;color:#6f83a0;letter-spacing:.5px;margin:8px 0 5px}
+  .picker .pk-grp:first-child{margin-top:2px}
+  .picker .pk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .picker .pk-item{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:7px;border:1px solid transparent;
+    cursor:pointer;font-size:12.5px;color:#dbe7f7;min-width:0}
+  .picker .pk-item:hover{background:#1e3252;border-color:#3c70ae}
+  .picker .pk-item.on{background:linear-gradient(90deg,#23436e,#1b2f4b);border-color:#3c70ae}
+  .picker .pk-item .pi{width:22px;height:22px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:5px;
+    background:#0b1524;border:1px solid #22314a;font-size:11px;color:#7d8fa8;overflow:hidden}
+  .picker .pk-item .pi img{width:20px;height:20px;border-radius:4px;display:block}
+  .picker .pk-item .pi .bdb{font-size:11px;border-radius:4px}
+  .picker .pk-item .nm2{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picker .pk-item .nt2{font-size:11px;color:#7d8fa8;flex:0 0 auto;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picker .pk-empty{padding:14px;text-align:center;color:var(--dim);font-size:12.5px}
+  .bdb{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:15px;font-weight:700;
+    border-radius:5px;border:1px solid transparent}
+  .item input{padding:4px 8px;font-size:13px;width:100%;min-width:0}
+  .item select{padding:4px 6px;font-size:12.5px;width:100%;min-width:0}
+  .item .sub{font-size:12.5px;color:var(--gold);text-align:right;white-space:nowrap}
+  .item .x{background:transparent;border:1px solid transparent;color:#7d8fa8;cursor:pointer;border-radius:6px;font-size:12px}
+  .item .x:hover{color:#ffb3b3;border-color:#5c2f2f}
+
+  .sum{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim);
+    background:#101c2e;border:1px dashed #2c4463;border-radius:10px;padding:8px 12px}
+  .sum b{color:var(--txt);font-size:14px}
+  .sum b.gold{color:var(--gold);font-size:16px}
+  .sum b.neg{color:var(--red)}
+  .footbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .footbar .st{font-size:12px;color:var(--dim);margin-left:auto}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+    background:#1f3350;border:1px solid #3b5c86;color:#e8f2ff;font-size:13px;border-radius:10px;padding:8px 16px;
+    transition:opacity .18s,transform .18s;z-index:99;max-width:80vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.bad{background:#3b1f22;border-color:#7a3b3b;color:#ffd9d9}
+
+  @media (max-width:1040px){
+    .main{grid-template-columns:1fr}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ihead,.item{grid-template-columns:22px 30px 118px minmax(90px,1fr) 52px 70px 68px 24px}
+    .ihead span:nth-child(8),.item .nt{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>💎 收益统计<small>每天收益 · 物品明细 · 梦幻币（单位：万）</small></h1>
+    <div class="ctrl">
+      <span class="saved" id="savedTip"></span>
+      <a class="back" href="/api/income.csv">⬇ 导出 CSV</a>
+      <a class="back home" href="/">← 返回首页</a>
+      <button class="btn primary" id="btnNew">➕ 新增一天</button>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k">今日净收益</div><div class="v gold" id="kToday">0</div><div class="s" id="kTodaySub">—</div></div>
+    <div class="kpi"><div class="k">本月净收益</div><div class="v green" id="kMonth">0</div><div class="s" id="kMonthSub">—</div></div>
+    <div class="kpi"><div class="k">累计净收益</div><div class="v blue" id="kAll">0</div><div class="s" id="kAllSub">—</div></div>
+    <div class="kpi"><div class="k">记录天数</div><div class="v" id="kDays">0</div><div class="s" id="kDaysSub">—</div></div>
+  </div>
+
+  <div class="main">
+    <div class="card">
+      <div class="hd">📅 收益记录<span class="sp"><input id="q" placeholder="搜物品 / 备注" /></span></div>
+      <div class="bars" id="bars"></div>
+      <div id="days"><div class="empty">还没有收益记录，点右上角「➕ 新增一天」开始记</div></div>
+    </div>
+
+    <div class="card">
+      <div class="hd">✏️ <span id="edTitle">当天明细</span>
+        <span class="sp" id="edSp"></span>
+      </div>
+      <div class="bd">
+        <div class="frow">
+          <label>日期</label><input type="date" id="fDate" />
+          <label>备注</label><input id="fNote" class="grow" placeholder="今天怎么赚的（可留空）" />
+        </div>
+        <div class="frow">
+          <label>梦幻币收益</label><span class="iw"><input type="number" id="fCoins" step="0.01" min="0" /><em>万</em></span>
+          <label>来源</label><input id="fCoinsNote" class="grow" placeholder="如：师门 / 打图 / 卖货（可留空）" />
+          <label>支出</label><span class="iw"><input type="number" id="fCost" step="0.01" min="0" /><em>万</em></span>
+        </div>
+
+        <div style="font-size:12.5px;color:var(--dim);margin:10px 0 4px">物品收益明细</div>
+        <div class="ihead" id="ihead">
+          <span>#</span><span>图标</span><span>分类（大类）</span><span>物品名称</span>
+          <span>数量</span><span>单价（万）</span><span>合计（万）</span><span>备注 / 等级</span><span></span>
+        </div>
+        <div class="items" id="items"></div>
+        <button class="btn" id="btnAddItem">➕ 添加物品收益</button>
+
+        <div class="sum" style="margin-top:10px">
+          <span>物品 <b id="sumItems">0</b> 万</span>
+          <span>梦幻币 <b id="sumCoins">0</b> 万</span>
+          <span>支出 <b id="sumCost">0</b> 万</span>
+          <span style="margin-left:auto">当天净收益 <b class="gold" id="sumTotal">0</b> 万</span>
+        </div>
+
+        <div class="footbar">
+          <button class="btn primary" id="btnSave">💾 保存这一天</button>
+          <button class="btn danger" id="btnDel">🗑 删除这一天</button>
+          <span class="st" id="edSt"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<datalist id="catList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => { const x = Number(v); return isFinite(x) ? x : 0; };
+const fmt = v => { const x = num(v); return (Math.round(x * 100) / 100).toString(); };
+
+let DAYS = [];        // 已保存的记录（日期倒序）
+let ICONS = {};       // 物品名 -> 图标地址
+let CATALOG = [];     // 区物价的物品目录（选择物品名用）
+let PRICES = {};      // 当前激活区的物品单价（万）→ 新增明细自动带出
+let CUR = null;       // 正在编辑的那一天
+let Q = '';
+
+function toast(msg, bad){
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.className = 'toast'; }, 2200);
+}
+function todayStr(){
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+function iconSrc(name){
+  const v = ICONS[name];
+  if (!v) return '';
+  return v.startsWith('/') ? v : ('/' + v);
+}
+/* 没有官方小图的物品 → 本地生成一个「首字徽章」（按名字取色，纯 CSS，不联网） */
+function badgeStyle(name){
+  let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+  return 'background:hsl(' + h + ' 48% 26%);color:hsl(' + h + ' 85% 76%);border-color:hsl(' + h + ' 45% 40%)';
+}
+function badgeHtml(name){
+  const ch = (name || '').trim().slice(0, 1) || '◈';
+  return '<span class="bdb" style="' + badgeStyle(name) + '">' + esc(ch) + '</span>';
+}
+function priceOf(name){
+  const c = CATALOG.find(x => x.name === name);
+  if (!c) return 0;
+  return num(PRICES[c.id]);
+}
+
+/* ---------- 物品大类（与「区物价维护」同一套 12 个页签；catalog 里每项的 tab 就是它） ---------- */
+const TABS = [
+  { k: 'g60', t: '60级 装备/武器' },
+  { k: 'g70', t: '70级 装备/武器' },
+  { k: 'g80', t: '80级 装备/武器' },
+  { k: 'g9', t: '90~150级 装备/武器' },
+  { k: 'sh', t: '制造指南书·百炼精铁' },
+  { k: 'yao', t: '三级药' },
+  { k: 'pen', t: '烹饪' },
+  { k: 'hua', t: '花卉·乐器·家具' },
+  { k: 'gem', t: '宝石·强化石·五宝' },
+  { k: 'skl', t: '兽决·内丹·变身卡' },
+  { k: 'mat', t: '其它材料' },
+  { k: 'ph', t: '跑环固定项' }
+];
+const TAB_TITLE = {}; TABS.forEach(t => { TAB_TITLE[t.k] = t.t; });
+/* 物品名 → 它属于哪个大类（用于回显已保存的记录） */
+function tabOfName(name){
+  const c = CATALOG.find(x => x.name === name);
+  return (c && c.tab) || '';
+}
+/* 某大类下的物品（按 g 分组，供 optgroup 用） */
+function itemsOfTab(tab){
+  return CATALOG.filter(c => c.tab === tab);
+}
+/* 物品的小图标块（官方图标优先，没有就首字徽章） */
+function itemIconHtml(name){
+  const s = iconSrc(name);
+  return s ? '<img src="' + s + '" alt="" />' : badgeHtml(name);
+}
+
+/* ---------- 加载 ---------- */
+async function load(){
+  const [inc, srv] = await Promise.all([
+    fetch('/api/income', {cache: 'no-store'}).then(r => r.json()).catch(() => ({})),
+    fetch('/api/servers', {cache: 'no-store'}).then(r => r.json()).catch(() => ({}))
+  ]);
+  DAYS = (inc && inc.days) || [];
+  ICONS = (inc && inc.icons) || {};
+  CATALOG = (srv && srv.catalog) || [];
+  const act = ((srv && srv.servers) || []).find(s => s.id === (srv && srv.activeId));
+  PRICES = (act && act.prices) || {};
+  const dl = $('catList');
+  dl.innerHTML = CATALOG.map(c => '<option value="' + esc(c.name) + '" label="' + esc(c.g || '') + '"></option>').join('');
+  renderKpis(inc.summary || {});
+  renderList();
+  renderBars();
+  if (!CUR) {   // 初次打开：优先编辑今天的；今天没记录就新建今天的草稿
+    const t = todayStr();
+    CUR = DAYS.find(d => d.date === t) ? clone(DAYS.find(d => d.date === t)) : blankDay(t);
+    renderEditor();
+  }
+}
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function blankDay(date){
+  return {date: date || todayStr(), note: '', coins: 0, coinsNote: '', cost: 0, items: [], _new: true};
+}
+
+/* ---------- KPI / 列表 / 柱状 ---------- */
+function renderKpis(s){
+  $('kToday').textContent = fmt(s.today || 0) + ' 万';
+  $('kTodaySub').textContent = s.todayDate || todayStr();
+  $('kMonth').textContent = fmt(s.month || 0) + ' 万';
+  $('kMonthSub').textContent = (s.monthLabel || '') + ' 本月合计';
+  $('kAll').textContent = fmt(s.all || 0) + ' 万';
+  $('kAllSub').textContent = '全部记录净收益';
+  $('kDays').textContent = (s.days != null ? s.days : DAYS.length) + ' 天';
+  $('kDaysSub').textContent = DAYS.length ? ('最近：' + DAYS[0].date) : '还没有记录';
+}
+function dayMatches(d){
+  if (!Q) return true;
+  const q = Q.toLowerCase();
+  if ((d.date || '').includes(q)) return true;
+  if ((d.note || '').toLowerCase().includes(q)) return true;
+  if ((d.coinsNote || '').toLowerCase().includes(q)) return true;
+  return (d.items || []).some(it => ((it.name || '') + ' ' + (it.note || '')).toLowerCase().includes(q));
+}
+function renderList(){
+  const list = DAYS.filter(dayMatches);
+  if (!list.length){
+    $('days').innerHTML = '<div class="empty">' + (Q ? '没有匹配「' + esc(Q) + '」的记录' : '还没有收益记录，点右上角「➕ 新增一天」开始记') + '</div>';
+    return;
+  }
+  $('days').innerHTML = list.map(d => {
+    const ics = (d.items || []).filter(it => iconSrc(it.name)).slice(0, 5)
+      .map(it => '<img src="' + iconSrc(it.name) + '" title="' + esc(it.name) + ' · 官方图标" />').join('');
+    const tot = num(d.total);
+    return '<div class="drow' + (CUR && CUR.date === d.date && !CUR._new ? ' on' : '') + '" data-date="' + esc(d.date) + '">' +
+      '<span class="d">' + esc(d.date) + '</span>' +
+      '<span class="ic">' + ics + '</span>' +
+      '<span class="tt' + (tot < 0 ? ' neg' : '') + '">' + fmt(tot) + ' 万</span></div>';
+  }).join('');
+}
+function renderBars(){
+  const map = {}; DAYS.forEach(d => { map[d.date] = num(d.total); });
+  const arr = [];
+  for (let i = 13; i >= 0; i--){
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const p = n => String(n).padStart(2, '0');
+    const k = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    arr.push([k.slice(5), map[k] || 0, k]);
+  }
+  const max = Math.max(1, ...arr.map(x => Math.abs(x[1])));
+  $('bars').innerHTML = arr.map(([lb, v, k], i) =>
+    '<div class="b" title="' + k + '：' + fmt(v) + ' 万"><i class="' + (v ? '' : 'zero') + '" style="height:' +
+    (v ? Math.max(4, Math.round(Math.abs(v) / max * 52)) : 2) + 'px"></i>' +
+    '<span>' + (i % 3 === 0 || i === arr.length - 1 ? lb : '') + '</span></div>').join('');
+}
+
+/* ---------- 明细编辑 ---------- */
+function itemsChanged(){
+  const items = (CUR.items || []);
+  $('items').innerHTML = '';
+  if (!items.length){
+    $('items').innerHTML = '<div class="empty" style="padding:8px">还没有物品明细，点下面「➕ 添加物品收益」，先选大类再选物品</div>';
+  } else {
+    items.forEach((it, i) => $('items').appendChild(itemRow(it, i)));
+  }
+  recalc();
+}
+function itemRow(it, idx){
+  const el = document.createElement('div');
+  el.className = 'item';
+  // 已保存的记录：按物品名反查它属于哪个大类；不在目录里 → 「其他 · 手动输入」
+  const inCat = CATALOG.some(c => c.name === it.name);
+  let tab0 = it._tab || tabOfName(it.name) || '';
+  if ((it.name || '').trim() && !inCat) tab0 = '__custom__';
+  const src = iconSrc(it.name);
+  el.innerHTML =
+    '<span class="no">' + (idx + 1) + '</span>' +
+    '<span class="ic">' + itemIconHtml(it.name) + '</span>' +
+    '<select class="tb" title="① 先选大类">' +
+      '<option value="">① 先选大类…</option>' +
+      TABS.map(t => '<option value="' + t.k + '"' + (t.k === tab0 ? ' selected' : '') + '>' + esc(t.t) + '</option>').join('') +
+      '<option value="__custom__"' + (tab0 === '__custom__' ? ' selected' : '') + '>其他 · 手动输入</option>' +
+    '</select>' +
+    '<span class="pick">' +
+      '<button class="pickbtn none" type="button" title="② 点这里弹出该大类的物品"><span class="pi"></span><span class="pn">② 先选大类</span></button>' +
+      '<input class="nm" placeholder="手动填物品名" />' +
+    '</span>' +
+    '<input class="qty" type="number" min="0" step="1" title="数量" value="' + esc(it.qty == null ? 1 : it.qty) + '" />' +
+    '<input class="pr" type="number" min="0" step="0.01" title="单价（万）" value="' + esc(it.price == null ? 0 : it.price) + '" />' +
+    '<span class="sub">0 万</span>' +
+    '<input class="nt" placeholder="备注 / 等级" value="' + esc(it.note || '') + '" />' +
+    '<button class="x" title="删除这一行">✕</button>';
+  const ic = el.querySelector('.ic'), sub = el.querySelector('.sub');
+  const tb = el.querySelector('.tb'), btn = el.querySelector('.pickbtn'), nm = el.querySelector('.nm');
+  const qty = el.querySelector('.qty'), pr = el.querySelector('.pr'), nt = el.querySelector('.nt');
+
+  const setIcon = () => {
+    ic.innerHTML = itemIconHtml(it.name);
+    btn.querySelector('.pi').innerHTML = it.name ? itemIconHtml(it.name) : '';
+    btn.querySelector('.pn').textContent = it.name || (tab0 === '__custom__' ? '手动填物品名' : (tab0 ? '请选择物品…' : '② 先选大类'));
+    btn.classList.toggle('none', !it.name);
+    btn.classList.toggle('has', !!it.name);
+  };
+  const setSub = () => {
+    const v = num(it.qty) * num(it.price);
+    sub.textContent = fmt(v) + ' 万';
+    sub.style.color = (v ? 'var(--gold)' : 'var(--dim)');
+  };
+  const autoPrice = () => {                   // 单价空着 → 自动带出「当前区物价」的价
+    if (!num(it.price)){
+      const p = priceOf(it.name);
+      if (p > 0){ it.price = p; pr.value = p; setSub(); }
+    }
+  };
+  /* 大类变了：物品名要跟着清（除非还属于新大类） */
+  tb.addEventListener('change', () => {
+    tab0 = tb.value; it._tab = tab0;
+    if (tab0 !== '__custom__' && tab0){
+      if (!itemsOfTab(tab0).some(c => c.name === it.name)) it.name = '';
+    }
+    nm.style.display = (tab0 === '__custom__') ? '' : 'none';
+    if (tab0 === '__custom__'){ nm.value = it.name || ''; if (!it.name) nm.focus(); }
+    setIcon(); setSub(); autoPrice(); recalc();
+    if (tab0 && tab0 !== '__custom__') openPicker(btn, it, () => { setIcon(); setSub(); autoPrice(); recalc(); });  // 选完大类直接弹出二级物品
+  });
+  btn.addEventListener('click', () => {
+    if (!tab0 || tab0 === '__custom__'){ tb.focus(); return; }
+    openPicker(btn, it, () => { setIcon(); setSub(); autoPrice(); recalc(); });
+  });
+  nm.addEventListener('input', () => {
+    it.name = nm.value.trim();
+    setIcon(); setSub(); autoPrice(); recalc();
+  });
+  qty.addEventListener('input', () => { it.qty = num(qty.value); setSub(); recalc(); });
+  pr.addEventListener('input', () => { it.price = num(pr.value); setSub(); recalc(); });
+  nt.addEventListener('input', () => { it.note = nt.value; });
+  el.querySelector('.x').addEventListener('click', () => {
+    closePicker();
+    CUR.items.splice(idx, 1); itemsChanged();
+  });
+  nm.style.display = (tab0 === '__custom__') ? '' : 'none';
+  setIcon();
+  setTimeout(setSub, 0);
+  return el;
+}
+
+/* ---------- 二级物品弹出面板（点「②」在右边弹出，带图标 / 搜索 / 分组） ---------- */
+let PK = null;      // {el, btn, it, onPick} 当前打开的那一个
+let PK_EL = null;   // 面板元素复用（只有一个，别每次 new 一个丢在 DOM 里）
+function pickerEl(){
+  if (PK_EL) return PK_EL;
+  const el = document.createElement('div');
+  el.className = 'picker';
+  el.innerHTML =
+    '<div class="pk-hd"><b></b><input class="pk-q" placeholder="搜物品名…" /></div>' +
+    '<div class="pk-bd"></div>';
+  document.body.appendChild(el);
+  el.querySelector('.pk-q').addEventListener('input', () => paintPicker());
+  el.addEventListener('mousedown', e => e.stopPropagation());
+  PK_EL = el;
+  return el;
+}
+function closePicker(){
+  if (PK && PK.el) PK.el.classList.remove('show');
+  PK = null;
+}
+function paintPicker(){
+  if (!PK) return;
+  const { el, it } = PK;
+  const tab = it._tab || tabOfName(it.name);
+  const q = (el.querySelector('.pk-q').value || '').trim().toLowerCase();
+  const list = itemsOfTab(tab).filter(c => !q || (c.name + ' ' + (c.note || '') + ' ' + (c.g || '')).toLowerCase().includes(q));
+  el.querySelector('.pk-hd b').textContent = (TAB_TITLE[tab] || '物品') + '（' + itemsOfTab(tab).length + '）';
+  const bd = el.querySelector('.pk-bd');
+  if (!list.length){
+    bd.innerHTML = '<div class="pk-empty">' + (q ? '没有匹配「' + esc(q) + '」的物品' : '这个大类下暂无物品') + '</div>';
+    return;
+  }
+  const groups = new Map();
+  list.forEach(c => { const g = c.g || '其它'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); });
+  let h = '';
+  for (const [g, arr] of groups){
+    h += '<div class="pk-grp">' + esc(g) + '</div><div class="pk-grid">';
+    arr.forEach(c => {
+      const pv = priceOf(c.name);
+      h += '<div class="pk-item' + (c.name === it.name ? ' on' : '') + '" data-nm="' + esc(c.name) + '">' +
+        '<span class="pi">' + itemIconHtml(c.name) + '</span>' +
+        '<span class="nm2">' + esc(c.name) + '</span>' +
+        '<span class="nt2">' + (pv ? fmt(pv) + '万' : (c.note ? esc(String(c.note).slice(0, 8)) : '')) + '</span></div>';
+    });
+    h += '</div>';
+  }
+  bd.innerHTML = h;
+}
+function openPicker(btn, it, onPick){
+  const el = pickerEl();
+  if (PK && PK.btn === btn && el.classList.contains('show')){ closePicker(); return; }   // 再点一次 = 收起
+  el.querySelector('.pk-q').value = '';
+  PK = {el: el, btn: btn, it: it, onPick: onPick};
+  paintPicker();
+  el.classList.add('show');
+  // 贴到按钮右下（下方放不下就翻到上方）
+  const r = btn.getBoundingClientRect();
+  const w = el.offsetWidth || 430, hh = el.offsetHeight || 340;
+  let left = Math.min(r.left, window.innerWidth - w - 12);
+  let top = r.bottom + 6;
+  if (top + hh > window.innerHeight - 8) top = Math.max(8, r.top - hh - 6);
+  el.style.left = Math.max(8, left) + 'px';
+  el.style.top = top + 'px';
+  const qf = el.querySelector('.pk-q');
+  setTimeout(() => qf.focus(), 0);
+}
+document.addEventListener('mousedown', e => {
+  if (!PK || !PK.el) return;
+  if (PK.el.contains(e.target) || PK.btn.contains(e.target)) return;
+  closePicker();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
+document.addEventListener('click', e => {
+  if (!PK || !PK.el) return;
+  const cell = e.target.closest('.pk-item');
+  if (!cell || !PK.el.contains(cell)) return;
+  const { it, onPick } = PK;
+  it.name = cell.dataset.nm;
+  closePicker();
+  if (onPick) onPick();
+});
+function recalc(){
+  const items = CUR.items || [];
+  const tItems = items.reduce((a, it) => a + num(it.qty) * num(it.price), 0);
+  const tTotal = tItems + num(CUR.coins) - num(CUR.cost);
+  $('sumItems').textContent = fmt(tItems);
+  $('sumCoins').textContent = fmt(CUR.coins);
+  $('sumCost').textContent = fmt(CUR.cost);
+  const el = $('sumTotal');
+  el.textContent = fmt(tTotal);
+  el.className = tTotal < 0 ? 'neg' : 'gold';
+}
+function renderEditor(){
+  if (!CUR) CUR = blankDay();
+  $('fDate').value = CUR.date || todayStr();
+  $('fNote').value = CUR.note || '';
+  $('fCoins').value = CUR.coins || 0;
+  $('fCoinsNote').value = CUR.coinsNote || '';
+  $('fCost').value = CUR.cost || 0;
+  $('edTitle').textContent = (CUR._new ? '新增一天 · ' : '当天明细 · ') + (CUR.date || '');
+  $('edSp').textContent = CUR._new ? '还没保存' : ('上次保存 ' + (CUR.updatedAt ? new Date(CUR.updatedAt).toLocaleString('zh-CN', {hour12: false}) : '—'));
+  $('btnDel').disabled = !!CUR._new;
+  $('edSt').textContent = '';
+  itemsChanged();
+  renderList();
+}
+
+/* ---------- 事件 ---------- */
+$('fDate').addEventListener('change', () => {
+  const v = $('fDate').value;
+  if (!v) return;
+  const exist = DAYS.find(d => d.date === v);
+  if (exist && (!CUR || CUR.date !== v)){        // 改成已存在的那天 → 直接切到那条记录
+    CUR = clone(exist); renderEditor(); toast('已切换到 ' + v + ' 的记录');
+  } else {
+    CUR.date = v; $('edTitle').textContent = (CUR._new ? '新增一天 · ' : '当天明细 · ') + v;
+  }
+});
+$('fNote').addEventListener('input', () => { CUR.note = $('fNote').value; });
+$('fCoins').addEventListener('input', () => { CUR.coins = num($('fCoins').value); recalc(); });
+$('fCoinsNote').addEventListener('input', () => { CUR.coinsNote = $('fCoinsNote').value; });
+$('fCost').addEventListener('input', () => { CUR.cost = num($('fCost').value); recalc(); });
+$('btnAddItem').addEventListener('click', () => {
+  CUR.items = CUR.items || [];
+  CUR.items.push({name: '', qty: 1, price: 0, note: '', _tab: ''});
+  itemsChanged();
+  const rows = $('items').querySelectorAll('.item');
+  const last = rows[rows.length - 1];
+  if (last) last.querySelector('.tb').focus();      // 先选大类
+});
+$('btnNew').addEventListener('click', () => {
+  let d = todayStr();
+  const used = new Set(DAYS.map(x => x.date));
+  if (used.has(d)){                                  // 今天已有 → 找个空日期（明天往后找？不：用最近一个没记的日子往前推）
+    const dt = new Date(d + 'T00:00:00');
+    for (let i = 1; i <= 60; i++){
+      dt.setDate(dt.getDate() - 1);
+      const p = n => String(n).padStart(2, '0');
+      const k = dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+      if (!used.has(k)){ d = k; break; }
+    }
+  }
+  CUR = blankDay(d);
+  renderEditor();
+  $('fDate').focus();
+});
+$('btnSave').addEventListener('click', async () => {
+  if (!CUR) return;
+  const date = $('fDate').value || CUR.date;
+  if (!date){ toast('请先选日期', true); return; }
+  const payload = {
+    date: date, note: CUR.note || '', coins: num(CUR.coins), coinsNote: CUR.coinsNote || '',
+    cost: num(CUR.cost),
+    items: (CUR.items || []).filter(it => (it.name || '').trim() && num(it.qty) > 0)
+      .map(it => ({name: it.name.trim(), qty: num(it.qty), price: num(it.price), note: it.note || ''}))
+  };
+  $('btnSave').disabled = true;
+  try {
+    const r = await fetch('/api/income/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)});
+    const j = await r.json();
+    if (!j.ok){ toast('保存失败：' + (j.message || ''), true); return; }
+    DAYS = j.days || [];
+    CUR = clone(j.day); CUR._new = false;
+    renderKpis(j.summary || {}); renderList(); renderBars(); renderEditor();
+    toast('已保存 ' + payload.date);
+  } catch (e) {
+    toast('保存失败：' + e.message, true);
+  } finally {
+    $('btnSave').disabled = false;
+  }
+});
+$('btnDel').addEventListener('click', async () => {
+  if (!CUR || CUR._new) return;
+  if (!confirm('确定删除 ' + CUR.date + ' 这一天的收益记录？')) return;
+  const r = await fetch('/api/income/delete', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({date: CUR.date})});
+  const j = await r.json();
+  if (!j.ok){ toast('删除失败：' + (j.message || ''), true); return; }
+  DAYS = j.days || [];
+  CUR = blankDay(todayStr());
+  renderKpis(j.summary || {}); renderList(); renderBars(); renderEditor();
+  toast('已删除');
+});
+$('days').addEventListener('click', e => {
+  const r = e.target.closest('.drow');
+  if (!r) return;
+  const d = DAYS.find(x => x.date === r.dataset.date);
+  if (!d) return;
+  CUR = clone(d); CUR._new = false;
+  renderEditor();
+});
+$('q').addEventListener('input', () => { Q = $('q').value.trim(); renderList(); });
+
+if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+load();
+</script>
+</body>
+</html>
