@@ -1,0 +1,12 @@
+{
+  "name": "cbg-fabao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "梦幻西游藏宝阁法宝筛选器：全服搜索角色并按法宝境界层数过滤（默认 仓颉神木 ≥20 层）",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "cangjie": "node src/index.mjs --fabao 仓颉神木 --min 20"
+  }
+}

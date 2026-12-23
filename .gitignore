@@ -6,3 +6,8 @@ logs/
 __pycache__/
 *.pyc
 *.pyo
+
+# 藏宝阁查询（cbg/）：运行期数据、扫码登录的浏览器 profile、扫描缓存、导出报告 —— 一律不进版本库
+cbg/data/
+cbg/output/
+cbg/最新报告.html

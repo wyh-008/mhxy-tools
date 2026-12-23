@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>藏宝阁查询</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <a class="homeback" id="homeBack" href="/" title="回梦幻西游工具助手首页" hidden>← 首页</a>
+    <span class="logo">藏</span>
+    <div>
+      <h1>藏宝阁查询</h1>
+      <p class="sub">按区服 / 等级档位 精确筛选，实时号源完整抓取</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge" id="badgeGuard">账号保护 —</span>
+    <span class="badge" id="badgeLogin">登录态检测中…</span>
+    <span class="badge" id="badgeCache">缓存 —</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="row">
+      <label class="lbl">搜索范围</label>
+      <div class="seg" id="scopeSeg">
+        <button data-scope="all" class="on">全服</button>
+        <button data-scope="area">按区服</button>
+      </div>
+      <span class="hint" id="scopeHint">全服走本地缓存（累积扫描数据），秒出；要抓最新号源请选「按区服」</span>
+    </div>
+
+    <div class="row" id="rowArea" style="display:none">
+      <label class="lbl">大区</label>
+      <select id="selArea"></select>
+      <button class="chip" id="btnWholeArea">整个大区</button>
+      <button class="chip" id="btnClearServers">清空</button>
+      <span class="hint" id="areaHint"></span>
+    </div>
+
+    <div class="row" id="rowServers" style="display:none">
+      <label class="lbl">服务器</label>
+      <div class="chips" id="serverChips"><span class="hint">先选大区</span></div>
+    </div>
+
+    <div class="row">
+      <label class="lbl">角色等级</label>
+      <div class="chips" id="bandChips"></div>
+      <span class="sep">自定义</span>
+      <input type="number" id="charLvMin" class="num" placeholder="最低" min="0" max="175" />
+      <span class="dash">-</span>
+      <input type="number" id="charLvMax" class="num" placeholder="最高" min="0" max="175" />
+    </div>
+
+    <div class="row">
+      <label class="lbl">法宝</label>
+      <input list="fabaoList" id="inpFabao" class="txt" value="仓颉神木" placeholder="法宝名称，如 仓颉神木" />
+      <datalist id="fabaoList"></datalist>
+      <span class="sep">层数</span>
+      <input type="number" id="minLv" class="num" placeholder="≥" min="0" value="20" />
+      <span class="dash">-</span>
+      <input type="number" id="maxLv" class="num" placeholder="≤" min="0" />
+      <label class="ck"><input type="checkbox" id="equippedOnly" /> 只看已装备</label>
+    </div>
+
+    <div class="row">
+      <label class="lbl">价格</label>
+      <input type="number" id="minPrice" class="num" placeholder="最低(元)" min="0" />
+      <span class="dash">-</span>
+      <input type="number" id="maxPrice" class="num" placeholder="最高(元)" min="0" />
+      <span class="sep">数据来源</span>
+      <div class="seg" id="srcSeg">
+        <button data-src="live" class="on">实时扫描</button>
+        <button data-src="cache">本地缓存</button>
+      </div>
+      <span class="sep">请求预算</span>
+      <input type="number" id="requestBudget" class="num" value="400" min="40" max="1200" step="20"
+             title="单次扫描最多向藏宝阁发多少次请求，用完自动停（防止触发风控冻结账号）。默认 400 次 ≈ 6000 个角色" />
+      <span class="hint">次（用完自动停，绝不超发）</span>
+    </div>
+
+    <div class="row actions">
+      <button id="btnSearch" class="primary">开始搜索</button>
+      <button id="btnCancel" class="ghost" disabled>取消</button>
+      <label class="ck" id="ckAllWrap" style="display:none"><input type="checkbox" id="ckScanAll" /> 全服后台扫描（342 服 × 档位，耗时很长，可随时取消）</label>
+      <span class="hint" id="estHint"></span>
+    </div>
+  </section>
+
+  <section class="panel progressPanel" id="progressPanel" style="display:none">
+    <div class="progHead">
+      <span id="progText">准备中…</span>
+      <span id="progEta" class="hint"></span>
+    </div>
+    <div class="bar"><div class="barIn" id="barIn"></div></div>
+    <div class="stats" id="stats"></div>
+    <div class="errBar" id="errBar" style="display:none"></div>
+    <details class="logBox"><summary>扫描日志</summary><pre id="logPre"></pre></details>
+  </section>
+
+  <section class="panel">
+    <div class="resHead">
+      <h2 id="resTitle">结果</h2>
+      <div class="resOps">
+        <button id="btnExport" class="ghost" disabled>导出 CSV</button>
+      </div>
+    </div>
+    <div class="tableWrap">
+      <table id="tbl">
+        <thead>
+          <tr>
+            <th data-k="index" class="w40">#</th>
+            <th data-k="server">区服</th>
+            <th data-k="price" class="num right">价格</th>
+            <th data-k="level" class="num right">角色等级</th>
+            <th data-k="school">门派</th>
+            <th data-k="fabaoLevel" class="num right">层数</th>
+            <th data-k="equipped">装备位</th>
+            <th data-k="onsaleDesc">上架</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="emptyTip">填好条件后点「开始搜索」</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>数据来源：藏宝阁全服搜索接口 · 每页 15 条 · 服务端支持区服 / 角色等级 / 价格筛选 · 单次查询上限 1500 条（超出自动按价格或等级再切）</span>
+  <span class="guardNote">账号保护：限速 ≤2 请求/秒（默认 1.2）· 并发 ≤4 · 每次扫描有请求预算 · 一旦出现冻结/验证码立即熔断并写入冷却期（重启也不会继续打）</span>
+</footer>
+
+<!-- 扫码登录弹框：点「登录」徽章弹出，显示二维码，扫完自动刷新界面 -->
+<div class="modal" id="loginModal" hidden>
+  <div class="modalBox">
+    <div class="modalHead">
+      <b id="loginTitle">扫码登录藏宝阁</b>
+      <button class="modalX" id="loginClose" title="关闭">×</button>
+    </div>
+    <div class="modalBody">
+      <div class="qrWrap">
+        <img id="loginQr" alt="登录二维码" />
+        <div class="qrMask" id="loginQrMask" hidden>
+          <span id="loginQrMaskText">二维码已过期</span>
+          <button class="mini" id="loginQrRefresh">点击刷新</button>
+        </div>
+      </div>
+      <p class="qrTip">用手机 <b>网易大神 App</b> 或 <b>藏宝阁 App</b> 扫描上方二维码<br />扫码确认后本弹框会自动关闭并刷新界面</p>
+      <div class="mibaoBox" id="mibaoBox" hidden>
+        <p class="mibaoTitle">该账号开启了将军令，请输入 6 位动态密码</p>
+        <div class="mibaoRow">
+          <input id="mibaoCode" class="mibaoInput" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" />
+          <button class="mini primary" id="mibaoSubmit">确认</button>
+        </div>
+        <p class="mibaoErr" id="mibaoErr" hidden></p>
+      </div>
+      <p class="qrStatus" id="loginStatus">等待扫码…</p>
+      <div class="qrActions">
+        <button class="mini" id="loginRetry" hidden>我已扫码，再确认一次</button>
+        <button class="mini" id="loginUseWindow">改用浏览器窗口登录</button>
+        <button class="mini" id="loginCancel">取消</button>
+      </div>
+      <p class="qrFoot">登录成功后凭证保存在本机，关掉窗口、重启本工具都不用再登录。凭证只用于查询藏宝阁数据，可随时在徽章处清除。</p>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

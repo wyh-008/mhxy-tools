@@ -17,17 +17,24 @@
     POST /api/rounds       -> 追加保存一条战绩 {"round": {...}}（服务端分配 id 与保存时间）
     POST /api/rounds/delete-> 删除一条战绩 {"id": "..."}
     GET  /api/rounds.csv   -> 导出全部战绩为 CSV（Excel 可直接打开）
+
+    GET  /cbg/*          -> 藏宝阁查询（cbg/ 子项目 · Node）：反代到本机 127.0.0.1:17399，
+                              首次访问时自动拉起 Node 子服务（见 _cbg_start）
 """
 
 import argparse
+import atexit
 import csv
 import io
 import json
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import webbrowser
@@ -40,9 +47,14 @@ STATE_FILE = os.path.join(DATA_DIR, "state.json")
 ROUNDS_FILE = os.path.join(DATA_DIR, "rounds.json")
 SERVERS_FILE = os.path.join(DATA_DIR, "servers.json")
 
+# 藏宝阁查询（cbg/ 子项目 · Node）：页面挂在 /cbg/ 下，接口反代到本机 Node 子服务
+CBG_DIR = os.path.join(HERE, "cbg")
+CBG_ENTRY = os.path.join(CBG_DIR, "src", "web.mjs")
+CBG_PORT = int(os.environ.get("MHXYTOOLS_CBG_PORT") or 17399)
+
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -363,6 +375,104 @@ ITEM_NAMES = [
 ]
 
 
+# ---------- 藏宝阁查询（cbg/ 子服务：Node，本机 17399）----------
+# 它是个独立的 Node 小程序，自己的 HTTP 服务跑在 127.0.0.1:17399。这里做两件事：
+#   1) /cbg/* 反向代理过去 —— 对外仍然只有 7810 一个端口、一个入口
+#   2) 第一次用到时才把 Node 子服务拉起来（不占资源，也不用另开黑窗）
+_CBG = {"proc": None, "port": 0, "err": ""}
+_cbg_lock = threading.Lock()
+
+
+def _cbg_probe(port):
+    """该端口上是不是「藏宝阁查询」子服务？是 → 返回它的 /api/meta，不是 → None。"""
+    if not port:
+        return None
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/meta" % port, timeout=2.0) as r:
+            d = json.loads(r.read().decode("utf-8", "ignore"))
+    except Exception:
+        return None
+    return d if isinstance(d, dict) and d.get("ok") and isinstance(d.get("areas"), list) else None
+
+
+def _node_exe():
+    """找 node.exe：PATH 优先，再试几个常见安装位置。"""
+    exe = shutil.which("node")
+    if exe:
+        return exe
+    for p in (r"C:\Program Files\nodejs\node.exe", r"C:\Program Files (x86)\nodejs\node.exe",
+              os.path.expandvars(r"%LOCALAPPDATA%\Programs\nodejs\node.exe")):
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
+def _cbg_start():
+    """确保藏宝阁子服务在跑。返回 (端口, 错误说明)；出错时端口为 0。"""
+    if _cbg_probe(_CBG["port"]):
+        return _CBG["port"], ""
+    with _cbg_lock:
+        # 已经有别的实例（比如用 启动界面.bat 单独起着）→ 直接复用，不重复起
+        cands = ([_CBG["port"]] if _CBG["port"] else []) + list(range(CBG_PORT, CBG_PORT + 10))
+        for p in cands:
+            if p and _cbg_probe(p):
+                _CBG["port"] = p
+                _CBG["err"] = ""
+                return p, ""
+        if not os.path.isfile(CBG_ENTRY):
+            _CBG["err"] = "缺少 %s（藏宝阁查询子项目）" % CBG_ENTRY
+            return 0, _CBG["err"]
+        node = _node_exe()
+        if not node:
+            _CBG["err"] = "没找到 node.exe —— 藏宝阁查询需要 Node.js 20+（装完重开本工具即可）"
+            return 0, _CBG["err"]
+        port = pick_port("127.0.0.1", CBG_PORT)
+        try:
+            os.makedirs(os.path.join(HERE, "logs"), exist_ok=True)
+            logf = open(os.path.join(HERE, "logs", "cbg.log"), "a", encoding="utf-8", buffering=1)
+        except Exception:
+            logf = subprocess.DEVNULL
+        env = dict(os.environ)
+        env["CBG_PARENT_PID"] = str(os.getpid())   # 本进程没了 → 子服务自己退出，不留孤儿
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            proc = subprocess.Popen([node, CBG_ENTRY, "--port", str(port)], cwd=CBG_DIR,
+                                    stdin=subprocess.DEVNULL, stdout=logf, stderr=logf,
+                                    env=env, creationflags=flags)
+        except Exception as e:
+            _CBG["err"] = "拉起藏宝阁子服务失败：%s" % e
+            return 0, _CBG["err"]
+        _CBG["proc"] = proc
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                _CBG["err"] = "藏宝阁子服务启动后立即退出（看 logs/cbg.log）"
+                _CBG["proc"] = None
+                return 0, _CBG["err"]
+            if _cbg_probe(port):
+                _CBG["port"] = port
+                _CBG["err"] = ""
+                print("藏宝阁查询子服务就绪：http://127.0.0.1:%d/" % port, flush=True)
+                return port, ""
+            time.sleep(0.4)
+        _CBG["err"] = "藏宝阁子服务 25 秒内没起来（看 logs/cbg.log）"
+        return 0, _CBG["err"]
+
+
+def _cbg_stop():
+    """本进程退出时顺手关掉子服务（正常退出走这里；被强杀时子服务靠 CBG_PARENT_PID 自查退出）。"""
+    p = _CBG.get("proc")
+    _CBG["proc"] = None
+    if p and p.poll() is None:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+
+
+atexit.register(_cbg_stop)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MhxyTools/" + APP_VERSION
     protocol_version = "HTTP/1.1"
@@ -386,6 +496,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False))
+
+    # ---------- 藏宝阁查询：把 /cbg/* 原样转给本机 Node 子服务 ----------
+    def _cbg_proxy(self, target):
+        port, err = _cbg_start()
+        if not port:
+            return self._json({"ok": False, "message": err or "藏宝阁子服务不可用"}, 502)
+        body = None
+        if self.command == "POST":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            body = self.rfile.read(n) if n > 0 else b""
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, target), data=body, method=self.command)
+        if body is not None:
+            req.add_header("Content-Type", self.headers.get("Content-Type") or "application/json; charset=utf-8")
+        status, ctype = 200, "application/json; charset=utf-8"
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                data = r.read()
+                ctype = r.headers.get("Content-Type") or ctype
+        except urllib.error.HTTPError as e:
+            status = e.code
+            data = e.read()
+            ctype = e.headers.get("Content-Type") or ctype
+        except Exception as e:
+            return self._json({"ok": False, "message": "藏宝阁子服务没有响应：%s" % e}, 502)
+        self._send(status, data, ctype)
 
     def _body(self):
         try:
@@ -416,12 +554,22 @@ class Handler(BaseHTTPRequestHandler):
         # /         -> 首页（梦幻西游工具助手：工具列表）
         # /paohuan  -> 跑宝宝环助手（原 index.html）
         # /prices   -> 区物价维护
+        # /cbg/*  -> 藏宝阁查询（Node 子服务，反代）
         if path in ("/", "/home", "/home.html"):
             return self._page("home.html")
         if path in ("/paohuan", "/paohuan.html", "/index.html"):
             return self._page("index.html")
         if path in ("/prices", "/prices.html"):
             return self._page("prices.html")
+        if path == "/cbg":
+            # 少了结尾斜杠时页面里的相对路径（style.css / app.js）会跑到根上 → 统一补斜杠
+            self.send_response(302)
+            self.send_header("Location", "/cbg/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path.startswith("/cbg/"):
+            return self._cbg_proxy(self.path[len("/cbg"):] or "/")
         if path == "/api/servers":
             d = load_servers()
             for s in d["servers"]:
@@ -487,6 +635,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path.startswith("/cbg/"):
+            # 必须先于 _body()：请求体要原样转给藏宝阁子服务，不能被这里读掉
+            return self._cbg_proxy(self.path[len("/cbg"):] or "/")
         body = self._body()
         if path == "/api/rounds":
             r = body.get("round") if isinstance(body.get("round"), dict) else {}
