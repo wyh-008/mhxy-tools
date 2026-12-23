@@ -98,14 +98,22 @@ function setLoginStatus(text, cls) {
   el.className = 'qrStatus' + (cls ? ' ' + cls : '');
 }
 
+let loginPollSeq = 0;
+/* 轮询改成「上一轮回来后再排下一轮」（setTimeout 接力 而不是 setInterval）：
+   服务端一轮要读 CDP/页面状态，网络慢时能到 2~3 秒，setInterval 会把请求叠成好几发并行，
+   登录浏览器和 Node 服务被打满 → 整机发卡（2026-12-23 用户反馈）。 */
 function startLoginPoll() {
   stopLoginPoll();
+  const seq = loginPollSeq;                 // stopLoginPoll 已经把序号 +1，这里取当前代号
   const t0 = Date.now();
-  loginPoll = setInterval(async () => {
+  const tick = async () => {
+    if (seq !== loginPollSeq) return;
     if (qs('loginModal').hidden) { stopLoginPoll(); return; }
+    let hasQr = false;
     try {
       const j = await (await fetch(API + '/api/login/poll')).json();
-      if (j.qr) applyQr(j.qr);
+      if (seq !== loginPollSeq) return;
+      if (j.qr) { applyQr(j.qr); hasQr = true; }
 
       if (j.loggedIn) {
         stopLoginPoll();
@@ -188,14 +196,22 @@ function startLoginPoll() {
       // 表现就是界面永远停在上一句状态文案（例如「正在打开登录页…」）。
       if (window.console) console.warn('[login-poll]', (e && e.message) || e);
     }
+    if (seq !== loginPollSeq) return;
     if (Date.now() - t0 > 6 * 60 * 1000) {
       stopLoginPoll();
       setLoginStatus('等待超时，请关闭后重新点登录', 'bad');
+      return;
     }
-  }, 1500);
+    // 本轮彻底回来了才排下一轮 → 永不并发。二维码还没拿到时勤一点（600ms），拿到后 1.5s
+    loginPoll = setTimeout(tick, hasQr ? 1500 : 600);
+  };
+  loginPoll = setTimeout(tick, 0);
 }
 
-function stopLoginPoll() { if (loginPoll) { clearInterval(loginPoll); loginPoll = null; } }
+function stopLoginPoll() {
+  loginPollSeq++;                            // 让在飞的旧回调认不出自己，不再续期
+  if (loginPoll) { clearTimeout(loginPoll); loginPoll = null; }
+}
 
 /* 登录成功：关弹框 → 重新拉 meta → 徽章变绿 → 提示 */
 async function afterLoginSuccess() {

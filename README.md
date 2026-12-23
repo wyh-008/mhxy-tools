@@ -122,6 +122,15 @@
 | POST | `/api/servers/delete` / `active` | 删除一条区 / 设为当前区 |
 | GET | `/api/areas` | 大区 + 区服清单（读 `cbg/data/servers.json`，区物价的「区分」从这里下拉选） |
 
+## v2.11.0（2026-12-23）
+- **修「加载二维码很慢 + 整个系统卡」**（4 个成因，均已实测复现后修掉）：
+  1. `pollLogin` 无单飞：前端每 1.5s 打 `/api/login/poll`，后端一轮要读 CDP/页面状态（`qrState` 的 JSONP 最长 5s），上一轮没回来下一轮又到 → 实测日志里同一秒出现 6~8 个 poll，各自 attach CDP + 抓二维码，登录浏览器与 Node 服务被打满。现在服务端 `pollLogin()` **同一时刻只跑一发**（并发来的复用同一个 Promise），前端也从 `setInterval` 改成 **setTimeout 接力**（本轮彻底回来才排下一轮，没拿到二维码时 600ms、拿到后 1.5s）。
+  2. 二维码状态探测（`qrState`）原先在轮询主链路里 `await`，慢时拖 5 秒；现在挪到后台 `probeQrState()`，自建 CDP 会话、节流 2.5s、同一时刻只一发，结果回填 `S.qrProbe/qrDead`，**不占用主轮询连接**。
+  3. 登录 Chrome 每次启动都做几百 MB 组件更新（`login-profile` 实测已涨到 **260MB**：`optimization_guide_model_store` 41MB、`component_crx_cache` 38MB、`WasmTtsEngine` 24MB、`Safe Browsing` 18.5MB、`CertificateRevocation` 8MB…）。新增 `pruneProfile()` 在启动前清掉这些组件垃圾（首次实测清 **152MB**），并给登录浏览器加上 `--disable-component-update / --disable-background-networking / --disable-features=OptimizationGuideModelDownloading,…` 等开关；`portUp` 轮询 300ms→120ms，抓码间隔 600ms→250ms，`startLogin` 最多等 ~1.5 秒就返回 `pending` 交给前端轮询（实测浏览器就绪 ~0.6~1.1s）。
+  4. `_cbg_start()` 原先**每个 `/cbg/*` 请求**都先 `_cbg_probe()` 打一次 `/api/meta`（内部还要探登录态、发外网，超时 1.5s）；node 忙时 probe 超 → 被当成"服务没了" → 又 spawn 一个新 node 到下一个端口。实测机器上被这样拉起了 **3 个 node 子服务**（17399/17400/17401，各 68MB、各读一份 4.2MB 缓存）。现在 `_cbg_alive()` 只看自己拉起的进程还活没活（零开销），真没了才找/重起，重起前 `_cbg_kill_proc()` 收掉旧实例；判定"端口上是我们的服务"超时放宽到 6s，不再误杀。
+- 主服务 `ThreadingHTTPServer` 的并发排队上限从默认 5 提到 **128**（`request_queue_size`）＋ `timeout=60`；实测 42 个并发 `/cbg` 请求总耗时 357ms、单请求中位 95ms（原先并发一多就有连接被拒 `ECONNREFUSED`）。并发连接被浏览器断开（WinError 10053）的 traceback 噪声也静默掉了。
+- 实测（v2.11.0）：单发 poll 20~50ms；8 并发 poll 49ms 内全部返回（服务端单飞）；连续 6 轮 poll 无堆积；node 子服务稳定 1 个实例。
+
 ## v2.10.0（2026-12-23）
 - **藏宝阁查询内嵌到主界面右侧**：左侧导航点「藏宝阁查询」不再整页跳转/另开窗口，直接在右侧内容区展开（`iframe` 指向 `/cbg/?embed=1`，懒加载）；左上新增「🏠 首页」返回概览。内嵌时藏宝阁页收掉重复的品牌头，只留徽章 + 查询区。
 - **藏宝阁查询页面配色与主界面一致**：`cbg/web/style.css` 整体换成主界面那套深色变量（`--bg:#0d1420` / `--panel:#172234` / `--line:#2a3a54` / `--txt:#e8eef8` …），底图同为主界面的径向渐变；二维码与二维码遮罩保持白底（扫码必须对比度）。

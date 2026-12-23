@@ -56,7 +56,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -533,19 +533,46 @@ def _node_exe():
     return ""
 
 
+def _cbg_alive():
+    """我们自己拉起的子服务还活着吗（不打扰它，只看进程和端口）。"""
+    p = _CBG.get("proc")
+    if p is None:
+        return False
+    try:
+        if p.poll() is not None:
+            _CBG["proc"] = None
+            return False
+    except Exception:
+        return False
+    return _cbg_tcp(_CBG["port"] or 0)
+
+
 def _cbg_start():
-    """确保藏宝阁子服务在跑。返回 (端口, 错误说明)；出错时端口为 0。"""
-    if _cbg_probe(_CBG["port"]):
+    """确保藏宝阁子服务在跑。返回 (端口, 错误说明)；出错时端口为 0。
+
+    ⚠️ 2026-12-23 踩坑（用户反馈「点开登录整机发卡」的直接原因）：
+    以前这里**每个请求**都先 `_cbg_probe()` 打一次 /api/meta（它内部还要探登录态、发外网），
+    而且超时只有 1.5 秒；node 正忙（比如登录轮询占着）时 probe 超 → 被当成"服务没了" →
+    又 spawn 一个新 node 到下一个端口。实测机器上被这样拉起了 3 个 node 子服务
+    （17399/17400/17401，各占 ~68MB），每次还重读 4.2MB 缓存 → 越用越卡。
+    现在：① 自己拉起的进程还活着就直接用缓存端口，零开销；② 真的没了才去找/重起，
+    重起前先把旧实例收掉；③ 判定"端口上是我们的服务"的超时放宽到 6 秒，别误杀。
+    """
+    if _CBG["port"] and _cbg_alive():
+        return _CBG["port"], ""
+    if _CBG["port"] and _CBG["proc"] is None and _cbg_tcp(_CBG["port"]):
+        # 不是我们起的（比如用 启动界面.bat 单独起着）→ TCP 通就先当它活着，
+        # 真出问题由转发那一步报错，绝不因为一次 probe 慢就多起一个实例
         return _CBG["port"], ""
     with _cbg_lock:
-        if _CBG["port"] and _cbg_probe(_CBG["port"]):
+        if _CBG["port"] and (_cbg_alive() or (_CBG["proc"] is None and _cbg_tcp(_CBG["port"]))):
             return _CBG["port"], ""
         # 已经有别的实例（比如用 启动界面.bat 单独起着）→ 直接复用，不重复起。
         # 先并发确认端口上真有人在听（0.35s），再对活着的端口验一次 /api/meta。
         cands = [p for p in dict.fromkeys(
             ([_CBG["port"]] if _CBG["port"] else []) + list(range(CBG_PORT, CBG_PORT + 10))) if p]
         for p in _cbg_live_ports(cands):
-            if _cbg_probe(p):
+            if _cbg_probe(p, timeout=6.0):
                 _CBG["port"] = p
                 _CBG["err"] = ""
                 return p, ""
@@ -556,6 +583,7 @@ def _cbg_start():
         if not node:
             _CBG["err"] = "没找到 node.exe —— 藏宝阁查询需要 Node.js 20+（装完重开本工具即可）"
             return 0, _CBG["err"]
+        _cbg_kill_proc()      # 重起前先收掉旧实例，避免越积越多（一人一份 4.2MB 缓存 + 68MB 内存）
         port = pick_port("127.0.0.1", CBG_PORT)
         try:
             os.makedirs(os.path.join(HERE, "logs"), exist_ok=True)
@@ -579,7 +607,7 @@ def _cbg_start():
                 _CBG["err"] = "藏宝阁子服务启动后立即退出（看 logs/cbg.log）"
                 _CBG["proc"] = None
                 return 0, _CBG["err"]
-            if _cbg_probe(port):
+            if _cbg_probe(port, timeout=3.0):
                 _CBG["port"] = port
                 _CBG["err"] = ""
                 print("藏宝阁查询子服务就绪：http://127.0.0.1:%d/" % port, flush=True)
@@ -589,15 +617,25 @@ def _cbg_start():
         return 0, _CBG["err"]
 
 
-def _cbg_stop():
-    """本进程退出时顺手关掉子服务（正常退出走这里；被强杀时子服务靠 CBG_PARENT_PID 自查退出）。"""
+def _cbg_kill_proc():
+    """收掉我们自己拉起的 node 子服务（换端口重起前 / 进程退出时用）。"""
     p = _CBG.get("proc")
     _CBG["proc"] = None
-    if p and p.poll() is None:
+    if p is not None:
         try:
-            p.terminate()
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=3)
+                except Exception:
+                    p.kill()
         except Exception:
             pass
+
+
+def _cbg_stop():
+    """本进程退出时顺手关掉子服务（正常退出走这里；被强杀时子服务靠 CBG_PARENT_PID 自查退出）。"""
+    _cbg_kill_proc()
 
 
 atexit.register(_cbg_stop)
@@ -606,9 +644,19 @@ atexit.register(_cbg_stop)
 class Handler(BaseHTTPRequestHandler):
     server_version = "MhxyTools/" + APP_VERSION
     protocol_version = "HTTP/1.1"
+    timeout = 60          # keep-alive 空闲连接 60 秒后自动断开，别让线程一直挂着
 
     def log_message(self, fmt, *args):  # 精简日志
         sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+
+    def handle_one_request(self):
+        """浏览器关掉/刷新页面时会断开 keep-alive 连接（WinError 10053）。
+        默认实现会往 stderr 打一大坨 traceback（日志里一大片 Exception occurred…），
+        既吵又占 IO —— 这种断开是正常现象，静默处理即可。"""
+        try:
+            return BaseHTTPRequestHandler.handle_one_request(self)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
 
     # ---------- 基础 ----------
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
@@ -942,7 +990,14 @@ def main():
         print("已在运行：http://%s:%d/ （不再重复启动）" % (args.host, args.port), flush=True)
         return
     port = pick_port(args.host, args.port)
-    httpd = ThreadingHTTPServer((args.host, port), Handler)
+    # 并发连接排队上限：socketserver 默认只有 5，页面一次并发几条请求（进门 meta + 轮询 + 静态资源）
+    # 就会溢出 → Windows 直接回 ECONNREFUSED（实测 42 并发里有连接被拒）。调大 + 超时兜底。
+    class _Server(ThreadingHTTPServer):
+        daemon_threads = True
+        request_queue_size = 128
+        allow_reuse_address = True
+
+    httpd = _Server((args.host, port), Handler)
     httpd.daemon_threads = True
 
     url = "http://127.0.0.1:%d/" % port

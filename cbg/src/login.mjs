@@ -87,9 +87,9 @@ async function pickLoginTab(port) {
   } catch { return null; }
 }
 
-async function portUp(port, tries = 40) {
+async function portUp(port, tries = 80) {
   for (let i = 0; i < tries; i++) {
-    await sleep(300);
+    await sleep(120);
     try { const r = await fetch(`http://127.0.0.1:${port}/json/version`); if (r.ok) return true; } catch { /* 等 */ }
   }
   return false;
@@ -204,6 +204,49 @@ async function qrState(send) {
   } catch { return null; }
 }
 
+/**
+ * 把「二维码状态」结果落到会话对象上（不阻塞轮询）。
+ * 163 实测：408=尚未扫描；400/404=已失效/已过期；200/409=已扫（待手机点确认 / 已确认）。
+ * 踩坑（2026-12-23）：以前把「非 408/400」一律当成"已扫码"→ 二维码过期(404) 也被当成已扫，
+ * 于是立刻触发确认、拿到「登陆过期」，弹框莫名其妙变红。
+ */
+function applyQrProbe(owner, qp, pageText) {
+  if (!owner || !qp) return;
+  const code = String(qp.retCode || '');
+  if (!code) return;
+  owner.qrProbe = qp;
+  const dead = /^(400|404)$/.test(code) || /二维码已失效|二维码已过期/.test(String(pageText || ''));
+  const scannedCode = /^(200|201|202|409)$/.test(code);
+  if (dead) {
+    owner.qrDead = true;
+    owner.sawScanned = false;                    // 过期不算扫过码，交给自动换新码
+    dlog('probe: 二维码已失效 code=', code);
+  } else if (scannedCode) {
+    if (!owner.sawScanned) { owner.sawScanned = true; owner.sawScannedAt = Date.now(); }
+    dlog('poll: 二维码状态=', code, '页面=', String(pageText || '').slice(0, 80));
+  }
+}
+
+/**
+ * 后台探一次二维码状态（节流 2.5 秒、同一时刻只有一发在飞）。
+ * 用**自己的 CDP 会话**，不占用主轮询那条连接 —— 探测再慢也不拖住 poll 的响应。
+ */
+function probeQrState(owner, pageText) {
+  if (!owner || owner.qrStateBusy) return;
+  if (owner.qrProbeAt && Date.now() - owner.qrProbeAt < 2500) return;
+  owner.qrProbeAt = Date.now();
+  owner.qrStateBusy = true;
+  (async () => {
+    let s = null;
+    try {
+      s = await attach(owner.port, { targetId: owner.tabId || null, preferCbg: true });
+      const qp = await qrState(s.send).catch(() => null);
+      if (S === owner) applyQrProbe(owner, qp, pageText);   // 会话已换人 → 结果作废
+    } catch { /* 探测失败不影响主流程 */ }
+    finally { try { s && s.close(); } catch { /* 忽略 */ } owner.qrStateBusy = false; }
+  })();
+}
+
 function classifyPage(st) {
   const t = String(st?.text || '');
   const u = String(st?.url || '');
@@ -273,6 +316,46 @@ async function closeBrowser(port) {
   } catch { /* 忽略 */ }
 }
 
+/**
+ * 清掉 Chrome 在登录 profile 里囤的"组件包"垃圾目录。
+ * 2026-12-23 实测：login-profile 涨到 260MB，其中 optimization_guide_model_store 41MB、
+ * component_crx_cache 38MB、WasmTtsEngine 24MB、Safe Browsing 18.5MB、CertificateRevocation 8MB…
+ * 这些都是 Chrome 后台组件更新的缓存，扫码登录完全用不到，却让每次启动都做大量磁盘 IO
+ * （用户感受就是「加载二维码很慢 + 整个系统卡」）。配合上面 --disable-component-update 一起用。
+ */
+const PROFILE_JUNK = [
+  'optimization_guide_model_store', 'component_crx_cache', 'WasmTtsEngine', 'Safe Browsing',
+  'CertificateRevocation', 'extensions_crx_cache', 'GrShaderCache', 'ShaderCache',
+  'ActorSafetyLists', 'ZxcvbnData', 'OptimizationHints', 'segmentation_platform',
+  'Subresource Filter', 'SafetyTips', 'TrustTokenKeyCommitments', 'PKIMetadata',
+  'hyphen-data', 'WidevineCdm', 'BrowserMetrics-spare.pma', 'CrashpadMetrics-active.pma',
+];
+function pruneProfile() {
+  let freed = 0;
+  for (const name of PROFILE_JUNK) {
+    const p = path.join(PROFILE, name);
+    try {
+      if (!fs.existsSync(p)) continue;
+      const st = fs.statSync(p);
+      if (st.isDirectory()) freed += dirSize(p);
+      else freed += st.size;
+      fs.rmSync(p, { recursive: true, force: true });
+    } catch { /* 被占用就下次再说，不影响启动 */ }
+  }
+  if (freed > 5 * 1024 * 1024) dlog('pruneProfile: 清理 profile 垃圾 ' + Math.round(freed / 1048576) + 'MB');
+  return freed;
+}
+function dirSize(dir) {
+  let n = 0;
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      try { n += e.isDirectory() ? dirSize(p) : fs.statSync(p).size; } catch { /* 忽略 */ }
+    }
+  } catch { /* 忽略 */ }
+  return n;
+}
+
 /** 打开登录浏览器（headless 无窗口；mode='window' 则显示窗口），立即返回，不等二维码 */
 export async function startLogin({ mode = 'headless', force = false } = {}) {
   if (S && !force) {
@@ -308,6 +391,7 @@ export async function startLogin({ mode = 'headless', force = false } = {}) {
   for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lockfile']) {
     try { fs.rmSync(path.join(PROFILE, f), { force: true }); } catch { /* 忽略 */ }
   }
+  pruneProfile();
   const args = [
     `--remote-debugging-port=${LOGIN_PORT}`,
     `--user-data-dir=${PROFILE}`,
@@ -315,9 +399,24 @@ export async function startLogin({ mode = 'headless', force = false } = {}) {
     '--disable-blink-features=AutomationControlled',
     '--no-first-run',
     '--no-default-browser-check',
-    '--disable-features=Translate',
     '--remote-allow-origins=*',
     '--window-size=520,780',
+    // ↓ 2026-12-23 提速：Chrome 默认会在后台偷偷下载/更新一大堆"组件包"
+    //   （optimization_guide_model_store 41MB、component_crx_cache 38MB、WasmTtsEngine 24MB、
+    //    Safe Browsing 18MB…），一启动就是几百 MB 磁盘 IO + 网络，整机跟着卡、二维码也出得慢。
+    //   扫码登录只用一个登录页，这些统统关掉。
+    '--disable-component-update',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--disable-default-apps',
+    '--disable-extensions',
+    '--disable-domain-reliability',
+    '--disable-client-side-phishing-detection',
+    '--disable-breakpad',
+    '--no-pings',
+    '--metrics-recording-only',
+    '--mute-audio',
+    '--disable-features=Translate,OptimizationHints,OptimizationTargetPrediction,OptimizationGuideModelDownloading,MediaRouter,InterestFeedContentSuggestions,CalculateNativeWinOcclusion,CertificateTransparencyComponentUpdater,AutofillServerCommunication,SegmentationPlatformModelDownloader',
   ];
   if (mode !== 'window') args.push('--headless=new');
   args.push(LOGIN_PAGE);
@@ -327,8 +426,10 @@ export async function startLogin({ mode = 'headless', force = false } = {}) {
   const child = spawn(exe, args, { stdio: 'ignore', detached: true, windowsHide: true });
   try { child.unref(); } catch { /* 忽略 */ }
   child.on('exit', () => { if (S && S.child === child) { S.deadAt = Date.now(); S.child = null; } });
+  const T0 = Date.now();
   const up = await portUp(LOGIN_PORT);
   if (!up) { try { child.kill(); } catch { /* 忽略 */ } return { ok: false, error: '登录浏览器启动失败（调试端口未就绪）' }; }
+  dlog('startLogin: 浏览器端口就绪', (Date.now() - T0) + 'ms');
 
   // 不再额外 openTab：启动参数已经打开了登录页，再开一张只会多出一张 uuid 不同的二维码
   const tabId = await pickLoginTab(LOGIN_PORT);
@@ -340,11 +441,19 @@ export async function startLogin({ mode = 'headless', force = false } = {}) {
   };
 
   // 尝试短暂等一下二维码（通常 1~3 秒就有），拿不到就交给前端轮询
+  // 2026-12-23：① 轮询间隔 600ms → 250ms；② 最多只等 ~1.5 秒就返回（pending），
+  // 别让"打开登录页"这个请求挂在那儿 5 秒 —— 前端拿到 pending 后会立刻轮询取码
+  // （现在一次 poll 只要 20~50ms），弹框能更快把二维码显示出来。
   for (let i = 0; i < 6; i++) {
     const qr = await grabQr(LOGIN_PORT).catch(() => null);
-    if (qr && qr.src) { S.qr = qr.src; return { ok: true, port: LOGIN_PORT, mode, qr: qr.src, w: qr.w, h: qr.h }; }
-    await sleep(600);
+    if (qr && qr.src) {
+      dlog('startLogin: 二维码就绪', (Date.now() - T0) + 'ms');
+      S.qr = qr.src;
+      return { ok: true, port: LOGIN_PORT, mode, qr: qr.src, w: qr.w, h: qr.h };
+    }
+    await sleep(250);
   }
+  dlog('startLogin: 二维码未就绪（超时交给轮询）', (Date.now() - T0) + 'ms');
   return { ok: true, port: LOGIN_PORT, mode, qr: null, pending: true };
 }
 
@@ -582,7 +691,22 @@ export async function retryConfirm() {
  *   2) 相对本次开窗的 baseline 出现了新的非匿名 cookie（扫码成功必然新增）；
  *   3) 登录页文字变成「扫码成功 / 登录成功」。
  */
-export async function pollLogin() {
+let _pollInFlight = null;
+/**
+ * 前端每 1.5 秒问一次；如果上一轮还没回来（CDP 慢、网络慢），**复用同一发**，
+ * 不允许多发并行去打 CDP / 登录页。
+ * 踩坑（2026-12-23）：实测日志里同一秒出现 6~8 个 /api/login/poll，每个都独立 attach CDP +
+ * 抓二维码 + 探状态 → 登录浏览器和整个 Node 服务被打满，用户感受就是「点开登录整机发卡」。
+ */
+export function pollLogin() {
+  if (_pollInFlight) return _pollInFlight;
+  _pollInFlight = pollLoginInner()
+    .catch(e => ({ ok: false, loggedIn: false, phase: 'failed', error: String((e && e.message) || e) }))
+    .finally(() => { _pollInFlight = null; });
+  return _pollInFlight;
+}
+
+async function pollLoginInner() {
   if (!S) return { ok: true, loggedIn: false, active: false, phase: 'closed', msg: '登录会话已结束，请重新点登录' };
   const owner0 = S;      // 本轮轮询所属的会话对象（S 被置空后仍可从中取后台确认结果）
 
@@ -685,27 +809,11 @@ export async function pollLogin() {
   mark('pageState');
   const pagePhase = classifyPage(st);
   if (pagePhase === 'scanned' && !S.sawScanned) { S.sawScanned = true; S.sawScannedAt = Date.now(); }
-  // 二维码状态探测（节流 2.5 秒）：给出明确的"已扫码待确认"反馈，不再让界面干等
-  if (!S.qrProbeAt || Date.now() - S.qrProbeAt > 2500) {
-    S.qrProbeAt = Date.now();
-    const qp = await qrState(send).catch(() => null);
-    if (qp) {
-      S.qrProbe = qp;
-      const code = String(qp.retCode || '');
-      // 163 二维码状态实测：408=尚未扫描；400/404=已失效/已过期；200/409=已扫（待手机点确认 / 已确认）
-      // 踩坑（2026-12-23）：以前把「非 408/400」一律当成"已扫码"→ 二维码过期(404) 也被当成已扫，
-      // 于是立刻触发确认、拿到「登陆过期」，弹框莫名其妙变红。
-      const dead = /^(400|404)$/.test(code) || /二维码已失效|二维码已过期/.test(String(st?.text || ''));
-      const scannedCode = /^(200|201|202|409)$/.test(code);
-      if (dead) {
-        S.qrDead = true;
-        S.sawScanned = false;                     // 过期不算扫过码，交给下面的"自动换新码"
-      } else if (scannedCode) {
-        if (!S.sawScanned) { S.sawScanned = true; S.sawScannedAt = Date.now(); }
-        dlog('poll: 二维码状态=', code, '页面=', String(st?.text || '').slice(0, 80));
-      }
-    }
-  }
+  // 二维码状态探测（节流 2.5 秒）：给出明确的"已扫码待确认"反馈，不再让界面干等。
+  // 2026-12-23 提速：这一步要在页面里发 JSONP 去 163 问状态，网络慢时能等到 5 秒 →
+  // 把整轮 poll 拖住；前端每 1.5 秒问一次 → 请求越堆越多、CDP 被打爆、整机跟着卡。
+  // 现在改成**后台跑**（下面 probeQrState），poll 立刻返回；探测结果回来再更新 S.qrProbe/qrDead。
+  probeQrState(owner0, String(st?.text || ''));
   const elapsed = Math.round((Date.now() - S.startedAt) / 1000);
   // 一旦扫过码（或已尝试过确认），二维码就不再是限制条件：手机那边已经确认完，
   // 这时再去刷新二维码只会把登录进度整条弄丢（踩坑 2026-11-30）。
