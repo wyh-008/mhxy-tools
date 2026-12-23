@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { query, createPool, PAGE_SIZE, normalize, parseFabaos, fetchEquipDesc, refreshCookie, guardStatus } from './api.mjs';
-import { beginBudget, endBudget, BudgetExhausted } from './guard.mjs';
+import { beginBudget, endBudget, BudgetExhausted, DETAIL_SAFE } from './guard.mjs';
 
 export const LEVEL_BANDS = [
   { key: '0-69', label: '0-69', min: 0, max: 69 },
@@ -102,6 +102,8 @@ export function createJob(opts) {
     detailReused: 0,             // 其中复用旧缓存（没发请求）的条数
     detailFailed: 0,             // 详情取数失败条数
     detailTruncated: 0,          // 超过单次上限没查的候选数（>0 表示可能不全）
+    detailStartedAt: 0,          // 详情阶段开始时刻（用于按实测速度估 ETA）
+    prefetch: false,             // 是否「预热缓存」模式（抓全部角色，不筛法宝）
     truncated: 0,                // 无法再切且顶格的分片数（>0 表示可能不全）
     budgetHit: false,            // 是否因请求预算/风控被提前叫停（结果不完整）
     log: [],
@@ -116,6 +118,7 @@ export function jobPublic(job) {
     id: job.id,
     state: job.state,
     error: job.error,
+    prefetch: !!job.prefetch,
     scopeLabel: job.scopeLabel,
     bandsLabel: job.bandsLabel,
     elapsedMs: (job.endedAt || Date.now()) - (job.startedAt || Date.now()),
@@ -145,11 +148,14 @@ function estimateEta(job) {
   const elapsed = ((job.endedAt || Date.now()) - (job.startedAt || 0)) / 1000;
   if (!job.startedAt || elapsed <= 0.5) return null;
   const remainPages = Math.max(0, job.pagesTotal - job.pagesDone);
-  // 详情阶段：列表页翻完了，剩下的是逐角色查详情（≈ 1 请求/角色，按限速估）
+  // 详情阶段：列表页翻完了，剩下的是逐角色查详情。
+  // 优先按**详情阶段实测速度**估（快车道并发 10，速度取决于 CDN 响应，不是主通道限速）
   if (remainPages === 0 && job.detailTotal > job.detailDone) {
     const left = job.detailTotal - job.detailDone;
-    const r = guardStatus().rate || 1.2;
-    return Math.round(left / Math.max(0.5, r));
+    const spent = (Date.now() - (job.detailStartedAt || job.startedAt)) / 1000;
+    const measured = job.detailDone > 0 ? job.detailDone / Math.max(1, spent) : 0;
+    const fallback = Math.min(guardStatus().detail?.rate || 10, DETAIL_SAFE.maxConcurrency) * 0.6;  // 实测吞吐约 0.6×并发
+    return Math.round(left / Math.max(1, measured || fallback));
   }
   const rate = job.pagesDone / elapsed;      // 页/秒
   if (rate <= 0 || remainPages === 0) return null;
@@ -170,6 +176,10 @@ function pushLog(job, s) {
  */
 export async function runScan(job, opts) {
   const { serverIds, bands, cfg, match, poolLimit, priceMin, priceMax, requestBudget } = opts;
+  // prefetch = 「预热缓存」模式：不做任何法宝筛选，只把这个范围内**所有角色**连同法宝详情抓下来存进本地缓存。
+  // 之后同样的条件再查就是纯本地查询（秒出、不发请求、零风控）。
+  const prefetch = !!opts.prefetch;
+  job.prefetch = prefetch;
   job.state = 'running';
   job.startedAt = Date.now();
   const pool = createPool(poolLimit || job.concurrency);
@@ -177,8 +187,10 @@ export async function runScan(job, opts) {
   const queue = seedShards(serverIds, bands, priceMin, priceMax);
   job.shardsTotal = queue.length;
   const bud = beginBudget(requestBudget);
-  pushLog(job, `开始扫描：${serverIds.length} 个服务器 × ${bands.length} 个等级档 = ${queue.length} 个分片`);
-  pushLog(job, `账号保护：安全模式，限速 ${guardStatus().rate} 请求/秒，并发 ≤ ${guardStatus().maxConcurrency}，本次请求预算 ${bud.limit} 次（用完自动停，不会超发）`);
+  pushLog(job, prefetch
+    ? `开始预热缓存：${serverIds.length} 个服务器 × ${bands.length} 个等级档 = ${queue.length} 个分片，抓范围内全部角色（不筛法宝）`
+    : `开始扫描：${serverIds.length} 个服务器 × ${bands.length} 个等级档 = ${queue.length} 个分片`);
+  pushLog(job, `账号保护：列表页限速 ${guardStatus().rate} 请求/秒（并发 ≤ ${guardStatus().maxConcurrency}），法宝详情走免登录快车道，本次请求预算 ${bud.limit} 次（用完自动停，不会超发）`);
 
   const fatal = (e) => { const err = e; err.fatal = true; return err; };
 
@@ -209,7 +221,7 @@ export async function runScan(job, opts) {
       seen.set(rec.eid, rec);
       job.records++;
       job._all.push(rec);
-      if (match(rec)) {
+      if (!prefetch && match(rec)) {
         job.hits++;
         rec._hit = true;
         job.results.push(rec);
@@ -291,18 +303,24 @@ export async function runScan(job, opts) {
    * 列表里拿不到任何法宝/灵宝信息 → 只能对每个候选角色查一次角色详情拿 equip_desc 再解码解析。
    * 代价：1 请求/角色（旧缓存里已有法宝数据的直接复用，不发请求）。
    */
-  const DETAIL_CAP = 1500;        // 单次任务最多查多少个候选（防止全服扫描失控）
+  // 单次任务最多查多少个（防止全服扫描失控）。prefetch 模式下范围内全部角色都要查，给更大的额度。
+  const DETAIL_CAP = prefetch ? (Number(opts.detailCap) || 4000) : 1500;
+  const DESC_TTL = 6 * 3600 * 1000;   // 详情结果（含「确实没有法宝」）缓存 6 小时，重扫同区不再重复查
   async function runDetailPhase() {
-    const cands = job._all.filter(r => !r._hit);
+    // prefetch：范围内的**所有**角色都要查详情（缓存才完整）；普通扫描只查还没命中的候选
+    const cands = prefetch ? job._all : job._all.filter(r => !r._hit);
     job.detailTotal = cands.length;
     if (!cands.length) return;
+    job.detailStartedAt = Date.now();
     const cached = opts.cachedFabaos instanceof Map ? opts.cachedFabaos : null;
     const capped = cands.slice(0, DETAIL_CAP);
     job.detailTruncated = Math.max(0, cands.length - capped.length);
-    pushLog(job, `法宝详情阶段：${cands.length} 个候选，逐个查角色详情解析法宝/灵宝层数（1 请求/角色）`
-      + (job.detailTruncated ? `；候选超过单次上限 ${DETAIL_CAP}，本次只查前 ${DETAIL_CAP} 个` : ''));
+    pushLog(job, `法宝详情阶段：${cands.length} 个${prefetch ? '角色（全部，预热缓存用）' : '候选'}，逐个查角色详情解析法宝/灵宝层数（走免登录快车道，约 6~10 个/秒）`
+      + (job.detailTruncated ? `；超过单次上限 ${DETAIL_CAP}，本次只查前 ${DETAIL_CAP} 个` : ''));
     let idx = 0;
-    const workerCount = 2;            // 限速在 guard 里（1.2 请求/秒），2 个在途足够把管道填满
+    // 快车道并发（guard.DETAIL_SAFE.maxConcurrency = 10）。
+    // 依据：get_equip_desc 免登录也能 307，与账号无关；实测并发 8 时 7.75 请求/秒、无风控信号。
+    const workerCount = Math.max(2, Math.min(Number(opts.detailConcurrency) || DETAIL_SAFE.maxConcurrency, DETAIL_SAFE.maxConcurrency));
     const work = async () => {
       for (; ;) {
         if (job.cancel) return;
@@ -310,14 +328,19 @@ export async function runScan(job, opts) {
         if (i >= capped.length) return;
         const rec = capped[i];
         const prev = cached && cached.get(rec.eid);
-        if (prev && prev.length) {
-          rec.fabaos = prev;          // 旧缓存里已有法宝数据（接口变更前扫到的）→ 直接复用
+        // 复用条件：① 旧缓存里已有法宝数据；② 或 6 小时内查过详情（哪怕结果是「没有法宝」）
+        const hasFabaos = !!(prev && prev.fabaos && prev.fabaos.length);
+        const freshDesc = !!(prev && prev.at && Date.now() - Date.parse(prev.at) < DESC_TTL);
+        if (hasFabaos || freshDesc) {
+          rec.fabaos = (prev.fabaos || []);
+          if (freshDesc) rec.descAt = prev.at;
           job.detailReused++;
         } else {
           try {
             const desc = await fetchEquipDesc({ serverId: rec.serverId, eid: rec.eid });
             job.reqOk++;
             rec.fabaos = desc ? parseFabaos(desc, cfg) : [];
+            rec.descAt = new Date().toISOString();   // 标记「已用详情解析过」，供下次 6 小时内复用
           } catch (e) {
             if (e.fatal || e.code === 'BUDGET') throw e;
             job.reqFail++; job.detailFailed++;
@@ -325,12 +348,12 @@ export async function runScan(job, opts) {
           }
         }
         job.detailDone++;
-        if (!rec._hit && match(rec)) {
+        if (!prefetch && !rec._hit && match(rec)) {
           job.hits++;
           rec._hit = true;
           job.results.push(rec);
         }
-        if (job.detailDone % 50 === 0) {
+        if (job.detailDone % 25 === 0) {
           pushLog(job, `详情进度 ${job.detailDone}/${capped.length}（复用缓存 ${job.detailReused}，失败 ${job.detailFailed}），命中 ${job.hits}`);
         }
       }
@@ -338,7 +361,7 @@ export async function runScan(job, opts) {
     const ws = [];
     for (let i = 0; i < workerCount; i++) ws.push(work());
     await Promise.all(ws);
-    pushLog(job, `法宝详情阶段完成：${job.detailDone}/${capped.length}（复用缓存 ${job.detailReused}，失败 ${job.detailFailed}），命中 ${job.hits}`);
+    pushLog(job, `法宝详情阶段完成：${job.detailDone}/${capped.length}（复用缓存 ${job.detailReused}，失败 ${job.detailFailed}），${prefetch ? '已写入缓存' : '命中 ' + job.hits}，用时 ${((Date.now() - job.detailStartedAt) / 1000).toFixed(1)}s（并发 ${workerCount}）`);
   }
 
   try {

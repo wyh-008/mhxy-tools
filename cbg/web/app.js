@@ -569,6 +569,7 @@ $('btnWholeArea').onclick = () => {
 $('btnClearServers').onclick = () => { state.serverIds.clear(); renderServers(); };
 
 $('btnSearch').onclick = () => search();
+$('btnPrefetch').onclick = () => search(true);
 $('btnCancel').onclick = async () => {
   if (!state.jobId) return;
   await fetch(API + '/api/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.jobId }) });
@@ -624,25 +625,41 @@ function estimatePages() {
   const bands = state.bands.size;
   if (!srv) return '';
   const pages = srv * bands * 22;
-  // 法宝/灵宝层数只能逐角色查详情：按 1 请求/角色估（每页 15 个角色 ≈ 每页再多 15 个请求）
+  // 法宝/灵宝层数只能逐角色查详情（每页 15 个角色 = 15 次详情）
   const details = pages * 15;
   const need = pages + details;
   const budget = Number(($('requestBudget') || {}).value || 400);
-  const capped = Math.min(need, budget);
-  const sec = Math.round(capped / 1.2);
+  const capPages = Math.min(pages, budget);
+  const capDetails = Math.min(details, Math.max(0, budget - capPages));
+  // 两段速度不一样（v2.14.0 实测）：
+  //   列表页 = 主通道，账号级风控，1.2 页/秒；
+  //   法宝详情 = 免登录快车道（get_equip_desc + 静态 CDN），并发 10 实测约 7 个/秒
+  const sec = Math.round(capPages / 1.2 + capDetails / 7);
   const t = sec >= 90 ? Math.round(sec / 60) + ' 分钟' : sec + ' 秒';
-  const tail = sec <= 60
-    ? '✅ 可在 1 分钟内完成'
-    : '⚠ 超过 1 分钟：减少档位或加价格上限（价格会下推到服务端，能大幅减少页数）';
+  const tail = sec <= 120
+    ? '✅ 可在 2 分钟内完成'
+    : '⚠ 超过 2 分钟：减少档位或加价格上限（价格会下推到服务端，能大幅减少页数）';
   const budgetNote = need > budget ? `（需 ${need} 次请求 > 预算 ${budget} 次，扫到预算即停；想扫全请把预算调到 ${Math.min(1200, need)} 以上）` : '';
-  return `预计约 ${Math.min(pages, budget)} 页 + 详情 ${Math.max(0, capped - Math.min(pages, budget))} 个角色，约 ${t} · ${tail}${budgetNote}（结果实时增量刷新，不用等扫完）`;
+  return `预计约 ${capPages} 页 + 详情 ${capDetails} 个角色，约 ${t} · ${tail}${budgetNote}（结果实时增量刷新，不用等扫完）`;
+}
+function estimatePrefetch() {
+  // 预热本范围（区服 × 档位）全部角色：列表 1.2 页/秒 + 详情约 7 个/秒
+  const srv = state.scope === 'area'
+    ? (state.serverIds.size || (state.meta.areas.find(a => String(a.areaId) === String(state.areaId))?.servers.length || 0))
+    : 0;
+  const bands = state.bands.size;
+  if (!srv || !bands) return '';
+  const pages = srv * bands * 22;
+  const sec = Math.round(pages / 1.2 + (pages * 15) / 7);
+  const t = sec >= 90 ? Math.round(sec / 60) + ' 分钟' : sec + ' 秒';
+  return `⚡ 预热本范围缓存约 ${t}（一次性，之后查任何法宝都是秒出）`;
 }
 function updateEst() {
   const scanAll = $('ckScanAll') && $('ckScanAll').checked;
   if (state.scope === 'all' && state.src === 'live' && scanAll) {
     $('estHint').textContent = '全服实时扫描：342 服 × 档位，预计数小时，进度可随时取消；期间可切到缓存模式查询已扫到的数据';
   } else if (state.scope === 'area' && state.src === 'live') {
-    $('estHint').textContent = estimatePages();
+    $('estHint').textContent = estimatePages() + ' ｜ ' + estimatePrefetch();
   } else if (state.src === 'cache') {
     $('estHint').textContent = '缓存模式：秒出';
   } else {
@@ -654,16 +671,22 @@ document.addEventListener('click', (e) => { if (e.target.classList.contains('chi
 document.getElementById('ckScanAll').addEventListener('change', updateEst);
 
 /* ---------------- 搜索 ---------------- */
-function setBusy(on) {
+function setBusy(on, prefetch = false) {
   $('btnSearch').disabled = on;
   $('btnSearch').textContent = on ? '搜索中…' : '开始搜索';
+  if ($('btnPrefetch')) $('btnPrefetch').disabled = on;
 }
 
-async function search() {
+async function search(prefetch = false) {
   const body = collect();
-  if (!body.fabao) return alert('请填写法宝名称');
+  if (prefetch) {
+    body.prefetch = true;
+    // 预热要抓范围内全部角色的详情：预算按角色量给足（后端会夹到 4000）
+    body.requestBudget = Math.max(Number(body.requestBudget) || 0, 3000);
+  } else if (!body.fabao) return alert('请填写法宝名称');
   if (state.scope === 'area' && !state.areaId) return alert('请选择大区');
   if (!state.bands.size) return alert('请至少选一个等级档位');
+  state.prefetchMode = prefetch;
   if (state.scope === 'all' && state.src === 'live' && !(document.getElementById('ckScanAll') || {}).checked) {
     // 全服未勾选后台扫描 → 自动用缓存
   }
@@ -675,7 +698,7 @@ async function search() {
   renderRows();
   $('emptyTip').style.display = '';
   $('btnExport').disabled = true;
-  setBusy(true);
+  setBusy(true, prefetch);
   $('progressPanel').style.display = '';
   $('barIn').style.width = '0%';
   $('progText').textContent = '准备中…';
@@ -683,7 +706,8 @@ async function search() {
   $('logPre').textContent = '';
   $('btnCancel').disabled = true;
 
-  const useCache = state.src === 'cache' || (state.scope === 'all' && !(document.getElementById('ckScanAll') || {}).checked);
+  // 预热缓存必须走实时接口（要用列表接口拿 eid）；缓存模式只在普通查询时生效
+  const useCache = !prefetch && (state.src === 'cache' || (state.scope === 'all' && !(document.getElementById('ckScanAll') || {}).checked));
   if (useCache) {
     if (state.src === 'live') {
       // 明确告诉用户为什么没走实时（不然会以为实时扫描没生效）
@@ -763,7 +787,9 @@ function poll() {
         state.rows = rj.rows || [];
         renderRows();
         setBusy(false);
-        if (j.state === 'done') $('progText').textContent = `扫描完成：扫过 ${j.records} 个角色${j.detailTotal ? `（法宝详情 ${j.detailDone}/${j.detailTotal}）` : ''}，命中 ${state.rows.length} 个`;
+        if (j.state === 'done') $('progText').textContent = j.prefetch
+          ? `预热完成：已缓存 ${j.records} 个角色（法宝详情 ${j.detailDone}/${j.detailTotal}${j.detailReused ? `，复用 ${j.detailReused}` : ''}）—— 现在点「本地缓存」查任何法宝都是秒出`
+          : `扫描完成：扫过 ${j.records} 个角色${j.detailTotal ? `（法宝详情 ${j.detailDone}/${j.detailTotal}）` : ''}，命中 ${state.rows.length} 个`;
         else if (j.state === 'canceled') $('progText').textContent = `已取消（已抓 ${j.records} 个角色，命中 ${state.rows.length} 个）`;
         else {
           $('progText').textContent = '扫描出错';
@@ -784,7 +810,7 @@ function renderProgress(j) {
   if (j.detailTotal && (!j.pagesTotal || j.pagesDone >= j.pagesTotal)) pct = Math.min(100, Math.round(j.detailDone / j.detailTotal * 100));
   $('barIn').style.width = pct + '%';
   const detailPart = j.detailTotal ? ` · 法宝详情 ${j.detailDone}/${j.detailTotal}` : '';
-  $('progText').textContent = `扫描中 ${pct}% · 分片 ${j.shardsDone}/${j.shardsTotal} · 页 ${j.pagesDone}/${j.pagesTotal}${detailPart}`;
+  $('progText').textContent = `${j.prefetch ? '预热中' : '扫描中'} ${pct}% · 分片 ${j.shardsDone}/${j.shardsTotal} · 页 ${j.pagesDone}/${j.pagesTotal}${detailPart}`;
   $('progEta').textContent = j.etaSec != null ? `预计剩余约 ${j.etaSec}s` : '';
   $('stats').innerHTML = [
     `已扫角色 <b>${j.records}</b>`,

@@ -450,15 +450,18 @@ export async function fetchEquipDesc({ serverId, eid }, { retry = 1 } = {}) {
   for (let i = 0; i <= retry; i++) {
     let acquired = false;
     try {
-      await guard.acquire();
+      await guard.acquireDetail();     // 快车道（独立速率/并发，熔断与预算仍与主通道共用）
       acquired = true;
       const t0 = Date.now();
       // 必须跟随跳转：接口会 307 到静态 CDN（cbg-xyq-desc.res.netease.com/.../equipdesc/<eid>.json?key1=..&key2=..）
+      // 关键（2026-12-25 实测）：**故意不带 cookie** —— 该接口免登录也能 307（3/3），
+      // 不带凭证就让这条链路与登录账号彻底解耦，不会被当成账号级高频访问。
       const res = await fetch(url, {
         redirect: 'follow',
         headers: {
-          cookie: _cookie, 'user-agent': UA, referer: REFERER,
+          'user-agent': UA, referer: REFERER,
           accept: 'application/json, text/javascript, */*; q=0.01',
+          'accept-encoding': 'gzip, deflate, br',
           'x-requested-with': 'XMLHttpRequest',
         },
       });
@@ -480,11 +483,11 @@ export async function fetchEquipDesc({ serverId, eid }, { retry = 1 } = {}) {
         }
         throw e;
       }
-      guard.onSuccess(Date.now() - t0);
+      guard.detailSuccess(Date.now() - t0);
       return decodeDesc(j.equip_desc || '');
     } catch (e) {
       if (e.fatal) throw e;
-      if (acquired) guard.onFail('network', e.message);
+      if (acquired) guard.detailFail();
       lastErr = e;
       await new Promise(res => setTimeout(res, 300 * (i + 1)));
     }

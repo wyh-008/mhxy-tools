@@ -318,8 +318,11 @@ const server = http.createServer(async (req, res) => {
     /* ---- 实时扫描 ---- */
     if (p === '/api/scan' && req.method === 'POST') {
       const body = await readBody(req);
-      const fb = resolveFabao(body.fabao || '仓颉神木');
-      if (!fb) {
+      // prefetch：把选定范围（区服 × 等级档）内**所有角色**连法宝详情一次性抓进本地缓存，
+      // 不筛法宝；之后同样条件的查询走「本地缓存」就是秒出（不发请求、零风控）。
+      const prefetch = body.prefetch === true;
+      const fb = prefetch ? null : resolveFabao(body.fabao || '仓颉神木');
+      if (!prefetch && !fb) {
         const sug = suggestFabao(body.fabao);
         return json(res, 400, { ok: false, error: `法宝名称不认识：${body.fabao || ''}` + (sug.length ? `。你是不是想找：${sug.join('、')}` : '') });
       }
@@ -348,6 +351,15 @@ const server = http.createServer(async (req, res) => {
       // 免得白跑一场扫描最后才报登录失效
       const pr = await probeLoggedIn({}).catch(e => ({ ok: false, error: e.message }));
       if (!pr.loggedIn) {
+        // 账号被藏宝阁保护性冻结：这不是登录问题，重登也没用，必须等解冻
+        const why = String(pr.error || pr.msg || '');
+        if (/冻结|保护|异常/.test(why)) {
+          return json(res, 429, {
+            ok: false, code: 'FROZEN',
+            error: `藏宝阁返回「${why}」——账号级限制，重登无效，等解冻后（通常次日 0 点）再用「实时扫描 / 预热缓存」。期间可用「本地缓存」查询已抓到的角色。`,
+            session: sessionInfo(),
+          });
+        }
         return json(res, 401, {
           ok: false, code: pr.code || 'NOT_LOGGED_IN',
           error: '藏宝阁登录态不可用：' + String(pr.error || pr.msg || '接口未返回成功').replace(/[。.;；]+$/, '')
@@ -356,7 +368,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const matcher = makeMatcher({
+      const matcher = prefetch ? (() => false) : makeMatcher({
         fabaoId: fb.id,
         minLv: body.minLv != null && body.minLv !== '' ? Number(body.minLv) : null,
         maxLv: body.maxLv != null && body.maxLv !== '' ? Number(body.maxLv) : null,
@@ -374,16 +386,21 @@ const server = http.createServer(async (req, res) => {
       const priceMax = toFen(body.maxPrice);
       setRate(Number(body.reqPerSec) || GUARD_SAFE.defaultRate);   // guard 内部强制夹到 [0.5, 2.0]/秒
       // 详情阶段要用的旧法宝缓存：接口变更前扫到的 fabaos 直接复用，省掉重新查详情
+      // 详情阶段要用的旧法宝缓存：带 fabaos 的（接口变更前扫到的）或 6 小时内查过详情的直接复用，
+      // 省掉重复查详情（含「确实没有法宝」的负结果，也写 descAt 一并复用）
       const cachedFabaos = new Map();
       for (const r of Object.values(cache.records)) {
-        if (r && r.eid && Array.isArray(r.fabaos) && r.fabaos.length) cachedFabaos.set(r.eid, r.fabaos);
+        if (!r || !r.eid) continue;
+        const has = Array.isArray(r.fabaos) && r.fabaos.length;
+        if (has || r.descAt) cachedFabaos.set(r.eid, { fabaos: r.fabaos || [], at: r.descAt || '' });
       }
       runScan(job, {
         serverIds, bands, cfg, match: matcher,
         poolLimit: safeConcurrency(body.poolLimit),                 // 强制 ≤ 4
-        requestBudget: body.requestBudget,                          // guard 内部夹到 [40, 1200]
+        requestBudget: prefetch ? (Number(body.requestBudget) || 3000) : body.requestBudget,
         priceMin, priceMax,
         detail: body.detail !== false,                              // 法宝/灵宝只能逐角色查详情（默认开）
+        prefetch,                                                   // 预热缓存：抓全部角色、不筛法宝
         cachedFabaos,
       })
         .then(() => {

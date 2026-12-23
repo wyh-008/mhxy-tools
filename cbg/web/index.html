@@ -79,12 +79,14 @@
       </div>
       <span class="sep">请求预算</span>
       <input type="number" id="requestBudget" class="num" value="1200" min="40" max="1200" step="20"
-             title="单次扫描最多向藏宝阁发多少次请求，用完自动停（防止触发风控冻结账号）。注意：法宝/灵宝层数只能逐角色查详情，每个候选角色多 1 次请求（1 页 15 个角色 = 15 次详情），所以一页约 16 次请求" />
+             title="单次扫描最多向藏宝阁发多少次请求，用完自动停（防止触发风控冻结账号）。注意：法宝/灵宝层数只能逐角色查详情，每个候选角色多 1 次请求（1 页 15 个角色 = 15 次详情），所以一页约 16 次请求。详情走免登录快车道（约 7 个/秒），列表页走主通道（1.2 页/秒）" />
       <span class="hint">次（用完自动停，绝不超发）</span>
     </div>
 
     <div class="row actions">
       <button id="btnSearch" class="primary">开始搜索</button>
+      <button id="btnPrefetch" class="ghost"
+              title="把当前范围（区服 × 等级档）内的**所有角色**连同法宝/灵宝层数一次性抓下来存到本地缓存。走完这一次之后，用「本地缓存」查任何法宝都是秒出（不发请求、零风控）。可断点续跑：已缓存的角色不会重复查">⚡ 预热缓存</button>
       <button id="btnCancel" class="ghost" disabled>取消</button>
       <label class="ck" id="ckAllWrap" style="display:none"><input type="checkbox" id="ckScanAll" /> 全服后台扫描（342 服 × 档位，耗时很长，可随时取消）</label>
       <span class="hint" id="estHint"></span>
@@ -133,7 +135,7 @@
 
 <footer class="foot">
   <span>数据来源：藏宝阁全服搜索接口 · 每页 15 条 · 服务端支持区服 / 角色等级 / 价格筛选 · 单次查询上限 1500 条（超出自动按价格或等级再切）</span>
-  <span class="guardNote">账号保护：限速 ≤2 请求/秒（默认 1.2）· 并发 ≤4 · 每次扫描有请求预算 · 一旦出现冻结/验证码立即熔断并写入冷却期（重启也不会继续打）</span>
+  <span class="guardNote">账号保护：列表页走主通道，限速 ≤2 请求/秒（默认 1.2）· 并发 ≤4；法宝详情走免登录快车道（约 7~10 个/秒，与账号无关）· 每次扫描有请求预算 · 一旦出现冻结/验证码立即全停并写入冷却期（重启也不会继续打）</span>
 </footer>
 
 <!-- 扫码登录弹框：点「登录」徽章弹出，显示二维码，扫完自动刷新界面 -->

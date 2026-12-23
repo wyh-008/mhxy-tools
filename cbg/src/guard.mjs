@@ -31,7 +31,7 @@ export const SAFE = {
   maxConcurrency: 4,     // 硬并发上限
   defaultBudget: 400,    // 单次扫描默认请求预算
   minBudget: 10,
-  maxBudget: 1200,
+  maxBudget: 4000,       // 提高上限：整服「预热缓存」要翻上百页列表 + 上千个详情
   cooldownFreeze: 12 * 3600 * 1000,   // 冻结 → 冷却 12 小时
   cooldownCaptcha: 30 * 60 * 1000,    // 验证码 → 冷却 30 分钟
   cooldownOther: 10 * 60 * 1000,      // 其它异常 → 冷却 10 分钟
@@ -83,6 +83,7 @@ export function guardStatus() {
     downgrades: st.downgrades,
     budget: { limit: st.budget.limit, used: st.budget.used, enabled: st.budget.enabled, left: Math.max(0, st.budget.limit - st.budget.used) },
     tripped: st.trip ? { msg: st.trip.msg, code: st.trip.code, at: st.trip.at, until: st.trip.until, coolingDown: st.trip.until > Date.now(), leftSec: Math.max(0, Math.ceil((st.trip.until - Date.now()) / 1000)) } : null,
+    detail: { rate: Number(dt.rate.toFixed(2)), maxRate: DETAIL_SAFE.maxRate, maxConcurrency: DETAIL_SAFE.maxConcurrency, inFlight: dt.inFlight, ok: dt.ok, fail: dt.fail },
   };
 }
 
@@ -95,6 +96,7 @@ export function resetTrip() {
   st.rate = SAFE.defaultRate;
   st.tokens = st.rate;
   st.lastRefill = Date.now();
+  dt.rate = DETAIL_SAFE.defaultRate; dt.tokens = dt.rate; dt.lastRefill = Date.now(); dt.failStreak = 0;
   saveState();
 }
 
@@ -201,3 +203,80 @@ function trip(msg, code, cooldownMs) {
 }
 
 export function releaseInFlight() { st.inFlight = Math.max(0, st.inFlight - 1); }
+
+/* ================= 详情快车道（法宝详情） =================
+ * 为什么允许比主通道快（2026-12-25 实测）：
+ *   1) 列表接口（recommend.py）需要登录态，且风控是**账号级**的，必须慢慢来（主通道 1.2/s）；
+ *   2) 法宝层数只能从角色详情拿：get_equip_desc → 307 → 静态 CDN。
+ *      实测**不带 cookie 也能拿到 307**（3/3 成功，30/30 CDN 下载成功），
+ *      说明这条链路与登录账号无关 → 不会把账号打到风控；
+ *   3) 实测并发 8 时 307 端 7.75 请求/秒、CDN 端 5~8 条/秒，无任何限流/验证码信号。
+ * 所以给详情单独一条车道：速率/并发独立（默认 10 请求/秒、并发 10），
+ * 但**熔断与请求预算仍与主通道共用** —— 一旦出现风控信号（captcha/freeze/HTTP 403）
+ * 立刻全局熔断，详情也一起停。
+ */
+export const DETAIL_SAFE = {
+  defaultRate: 10,     // 请求/秒（实测 7.75/s 无风控，取 10 留一点余量）
+  minRate: 1,
+  maxRate: 12,         // 硬上限
+  maxConcurrency: 10,  // 硬并发上限
+};
+
+const dt = {
+  rate: DETAIL_SAFE.defaultRate,
+  tokens: DETAIL_SAFE.defaultRate,
+  lastRefill: Date.now(),
+  inFlight: 0,
+  ok: 0,
+  fail: 0,
+  failStreak: 0,
+};
+
+function tripError() {
+  const e = new Error('已熔断：' + st.trip.msg + `（冷却至 ${new Date(st.trip.until).toLocaleString('zh-CN', { hour12: false })}）`);
+  e.fatal = true; e.code = st.trip.code; e.tripped = true;
+  return e;
+}
+
+/** 详情车道取令牌（熔断/预算与主通道共用） */
+export async function acquireDetail() {
+  if (st.trip && st.trip.until > Date.now()) throw tripError();
+  const checkBudget = () => { if (st.budget.enabled && st.budget.used >= st.budget.limit) throw new BudgetExhausted(); };
+  checkBudget();
+  for (; ;) {
+    const now = Date.now();
+    dt.tokens = Math.min(dt.rate * 2, dt.tokens + (now - dt.lastRefill) / 1000 * dt.rate);
+    dt.lastRefill = now;
+    if (dt.tokens >= 1) { dt.tokens -= 1; break; }
+    await new Promise(r => setTimeout(r, Math.max(15, Math.round((1 - dt.tokens) / dt.rate * 1000))));
+  }
+  checkBudget();
+  if (st.budget.enabled) st.budget.used++;
+  dt.inFlight++;
+}
+
+export function detailSuccess() { dt.inFlight = Math.max(0, dt.inFlight - 1); dt.ok++; dt.failStreak = 0; }
+
+/** 详情失败：不触发全局熔断（多为网络/单条异常），连续 3 次只把详情车道降速 */
+export function detailFail() {
+  dt.inFlight = Math.max(0, dt.inFlight - 1); dt.fail++; dt.failStreak++;
+  if (dt.failStreak >= 3) {
+    dt.rate = Math.max(DETAIL_SAFE.minRate, Number((dt.rate * 0.5).toFixed(2)));
+    dt.failStreak = 0;
+    st.downgrades++;
+  }
+}
+
+export function setDetailRate(perSec) {
+  dt.rate = clamp(perSec || DETAIL_SAFE.defaultRate, DETAIL_SAFE.minRate, DETAIL_SAFE.maxRate);
+  dt.tokens = Math.min(dt.rate, dt.tokens);
+  return dt.rate;
+}
+
+export function detailStatus() {
+  return { rate: Number(dt.rate.toFixed(2)), maxRate: DETAIL_SAFE.maxRate, maxConcurrency: DETAIL_SAFE.maxConcurrency, inFlight: dt.inFlight, ok: dt.ok, fail: dt.fail };
+}
+
+export function detailSafeConcurrency(n) {
+  return Math.round(clamp(n || DETAIL_SAFE.maxConcurrency, 1, DETAIL_SAFE.maxConcurrency));
+}
