@@ -59,6 +59,8 @@
   .hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;color:#c9d7e8;font-weight:700}
   .hd .sp{margin-left:auto;font-weight:400;font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}
   .hd input{padding:4px 8px;font-size:12.5px;width:150px}
+  /* 「日历」页签右边的 ➕ 新增 按钮（跟页签同一行，尺寸压小） */
+  .hd .sp .btn.primary{padding:3px 9px;font-size:12.5px;font-weight:600;line-height:1.5;white-space:nowrap}
   .bd{padding:10px 12px}
 
   /* 左：日期列表 */
@@ -196,6 +198,10 @@
   .sum b.pos{color:var(--money-pos);font-size:16px}
   .sum b.neg{color:var(--money-neg);font-size:16px}
   .sum b.zero{color:var(--money-zero);font-size:16px}
+  /* 物品明细标题行：标题在左，「➕ 添加物品收益」按钮在右（位于明细列表上方） */
+  .itbar{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+  .itbar .itl{font-size:12.5px;color:var(--dim)}
+  .itbar .btn{margin-left:auto;padding:4px 11px;font-size:12.5px}
   .footbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
   .footbar .st{font-size:12px;color:var(--dim);margin-left:auto}
 
@@ -219,9 +225,7 @@
     <h1>💎 收益统计<small>每天收益 · 物品明细 · 梦幻币（单位：万）</small></h1>
     <div class="ctrl">
       <span class="saved" id="savedTip"></span>
-      <a class="back" href="/api/income.csv">⬇ 导出 CSV</a>
       <a class="back home" href="/">← 返回首页</a>
-      <button class="btn primary" id="btnNew">➕ 新增一天</button>
     </div>
   </header>
 
@@ -238,12 +242,13 @@
         <span class="sp" id="lvTabs">
           <button class="tab on" data-lv="list">列表</button>
           <button class="tab" data-lv="cal">日历</button>
+          <button class="btn primary" id="btnNew" title="新增一天的收益记录">➕ 新增</button>
         </span>
       </div>
       <div class="lv on" id="lvList">
         <div class="lsearch"><div class="row"><select id="qy" title="按年份筛选"></select><select id="qm" title="按月份筛选"></select></div></div>
         <div class="dhd" id="daysHead" style="display:none"><span>日期</span><span class="tt">收益</span></div>
-        <div id="days"><div class="empty">还没有收益记录，点右上角「➕ 新增一天」开始记</div></div>
+        <div id="days"><div class="empty">还没有收益记录，点「日历」右边的「➕ 新增」开始记</div></div>
       </div>
       <div class="lv" id="lvCal">
         <div class="calbox">
@@ -275,13 +280,16 @@
           <label>支出</label><span class="iw"><input type="number" id="fCost" step="0.01" min="0" /><em>万</em></span>
         </div>
 
-        <div style="font-size:12.5px;color:var(--dim);margin:10px 0 4px">物品收益明细</div>
+        <div class="itbar">
+          <span class="itl">物品收益明细</span>
+          <button class="btn primary" id="btnAddItem">➕ 添加物品收益</button>
+        </div>
         <div class="ihead" id="ihead">
           <span>#</span><span>图标</span><span>分类（大类）</span><span>物品名称</span>
           <span>数量</span><span>单价（万）</span><span>合计（万）</span><span>备注 / 等级</span><span></span>
         </div>
         <div class="items" id="items"></div>
-        <button class="btn" id="btnAddItem">➕ 添加物品收益</button>
+
 
         <div class="sum" style="margin-top:10px">
           <span>物品 <b id="sumItems">0</b> 万</span>
@@ -459,7 +467,7 @@ function renderList(){
   if (!list.length){
     const tip = (QY || QM)
       ? ('没有匹配' + (QY ? '「' + esc(QY) + ' 年」' : '') + (QM ? '「' + parseInt(QM, 10) + ' 月」' : '') + '的记录')
-      : '还没有收益记录，点右上角「➕ 新增一天」开始记';
+      : '还没有收益记录，点「日历」右边的「➕ 新增」开始记';
     $('days').innerHTML = '<div class="empty">' + tip + '</div>';
     return;
   }
@@ -540,8 +548,9 @@ function itemsChanged(){
   const items = (CUR.items || []);
   $('items').innerHTML = '';
   if (!items.length){
-    $('items').innerHTML = '<div class="empty" style="padding:8px">还没有物品明细，点下面「➕ 添加物品收益」，先选大类再选物品</div>';
+    $('ihead').style.display = 'none';   // 没有明细 → 表头也不显示，整块默认空白（只留下面的按钮）
   } else {
+    $('ihead').style.display = '';   // 有明细 → 显示表头
     items.forEach((it, i) => $('items').appendChild(itemRow(it, i)));
   }
   recalc();
@@ -770,7 +779,9 @@ $('btnNew').addEventListener('click', () => {
       if (!used.has(k)){ d = k; break; }
     }
   }
-  CUR = blankDay(d);
+  closePicker();
+  CUR = blankDay(d);          // 全新空白：备注 / 梦幻币 / 支出 / 物品明细 全部为空
+  CUR.items = [];             // 明细列表默认空白（不带出任何物品）
   renderEditor();
   $('fDate').focus();
 });
