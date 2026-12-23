@@ -125,6 +125,63 @@
   .cd.sel{background:linear-gradient(180deg,#2c5288,#1e3a60);border-color:#5aa9ff;box-shadow:inset 0 0 0 1px #5aa9ff}
   .cd.sel .cn{color:#eaf3ff}
 
+  /* 页面左上角（标题右边）主页面签：收益 / 统计 */
+  .mtabs{display:inline-flex;gap:2px;align-items:center;margin-left:6px}
+  .mtab{background:transparent;border:1px solid transparent;border-bottom:2px solid transparent;color:#8fa3bd;
+    font-size:14px;font-weight:700;padding:3px 14px 5px;cursor:pointer;font-family:inherit;border-radius:8px 8px 0 0;letter-spacing:1px}
+  .mtab:hover{color:#dbe7f7;background:#1b2941}
+  .mtab.on{color:#eaf3ff;border-bottom-color:#5aa9ff;background:linear-gradient(180deg,rgba(90,169,255,.16),rgba(90,169,255,0))}
+
+  /* 「统计」页签（独立宽屏界面：按年/月/日 + 各维度柱状图 + 物品维度表） */
+  body.statmode .kpis{display:none}                 /* 统计界面不显示「收益」界面的 4 张 KPI 卡 */
+  .main.statmode{grid-template-columns:1fr}
+  .main.statmode > .card:not(#cardStat){display:none}   /* 统计界面不显示「收益」界面的左右两栏 */
+  .main.statmode > #cardStat{display:block !important}
+  .stbox{padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
+  .stbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .stall{margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap}
+  .stseg{display:inline-flex;background:#101c2e;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+  .stseg .sg{background:transparent;border:none;border-radius:6px;color:#8fa3bd;font-size:12px;padding:3px 8px;cursor:pointer;
+    font-family:inherit;font-weight:600;white-space:nowrap}
+  .stseg .sg:hover{color:#dbe7f7}
+  .stseg .sg.on{background:linear-gradient(180deg,#2f5d97,#234a7c);color:#eaf3ff}
+  .stseg.sm .sg{font-size:11.5px;padding:2px 7px}
+  .stkpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .stkpi .sk{background:#101c2e;border:1px solid var(--line);border-radius:9px;padding:7px 11px;min-width:0}
+  .stkpi .sk .kk{font-size:11.5px;color:var(--dim)}
+  .stkpi .sk .vv{font-size:18px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .stkpi .sk .vv.pos{color:var(--money-pos)}
+  .stkpi .sk .vv.neg{color:var(--money-neg)}
+  .stkpi .sk .vv.zero{color:var(--money-zero)}
+  .stkpi .sk .vv.plain{color:#dbe7f7}
+  .stchart{background:#101c2e;border:1px solid var(--line);border-radius:9px;padding:6px 6px 5px}
+  .stchart svg{display:block;width:100%;height:auto}
+  .stchart svg rect:hover{opacity:.75}
+  .stchart .stcap{font-size:11px;color:var(--dim);padding:1px 3px 0;display:flex;justify-content:space-between;gap:6px}
+  .stitbar{display:flex;align-items:center;gap:6px;margin-top:2px}
+  .stitbar .stl{font-size:12.5px;color:var(--dim)}
+  .stitbar .stseg{margin-left:auto}
+  .stitems{display:flex;flex-direction:column;gap:5px;max-height:420px;overflow:auto}
+  /* 物品维度表：表头 + 行同一套列宽（图标 / 物品 / 分类 / 数量 / 天数 / 合计 / 占比 / 占比条） */
+  .sthead,.sit{display:grid;grid-template-columns:30px minmax(120px,1.3fr) 150px 72px 72px 100px 62px 120px;
+    gap:8px;align-items:center}
+  .sthead{padding:0 9px 5px;font-size:11.5px;color:#7d92ad;font-weight:700;border-bottom:1px solid var(--line)}
+  .sthead span:nth-child(n+4){text-align:right}
+  .sit{background:#101c2e;border:1px solid var(--line);border-radius:9px;padding:5px 9px}
+  .sit .si{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:#0b1524;
+    border:1px solid #22314a;overflow:hidden;font-size:11px}
+  .sit .si img{width:22px;height:22px;border-radius:4px;display:block}
+  .sit .sn{font-size:13px;color:#dbe7f7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .sit .sc{font-size:11.5px;color:#8fb2d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sit .sq,.sit .sd{font-size:12.5px;color:#b9cbe2;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sit .sv{font-size:13.5px;font-weight:700;color:var(--money-pos);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sit .sv.zero{color:var(--money-zero)}
+  .sit .sp2{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#9fb4cf;justify-content:flex-end}
+  .sit .sp2 .bar{flex:0 0 62px;height:6px;border-radius:3px;background:#16273f;overflow:hidden}
+  .sit .sp2 .bar i{display:block;height:100%;background:linear-gradient(90deg,#ff6b6b,#ffa07a)}
+  .stempty{padding:16px;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.8}
+
   /* 右：当天明细编辑 */
   .frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
   .frow label{font-size:12.5px;color:var(--dim);flex:0 0 auto}
@@ -230,6 +287,10 @@
 <div class="wrap">
   <header>
     <h1>💎 收益统计<small>每天收益 · 物品明细 · 梦幻币（单位：万）</small></h1>
+    <span class="mtabs" id="mtabs">
+      <button class="mtab on" data-mt="inc" title="收益记录：列表 / 日历 / 新增">收益</button>
+      <button class="mtab" data-mt="stat" title="按年 / 月 / 日的收益汇总与物品维度统计">统计</button>
+    </span>
     <div class="ctrl">
       <span class="saved" id="savedTip"></span>
       <a class="back home" href="/">← 返回首页</a>
@@ -245,7 +306,7 @@
 
   <div class="main">
     <div class="card">
-      <div class="hd">📈 收益明细
+      <div class="hd"><span id="lvTitle">📈 收益明细</span>
         <span class="sp" id="lvTabs">
           <button class="tab on" data-lv="list">列表</button>
           <button class="tab" data-lv="cal">日历</button>
@@ -270,6 +331,7 @@
           <div class="calgrid" id="calGrid"></div>
         </div>
       </div>
+
     </div>
 
     <div class="card">
@@ -312,6 +374,38 @@
         </div>
       </div>
     </div>
+
+    <div class="card" id="cardStat" style="display:none">
+      <div class="hd">📊 收益统计
+        <span class="sp" id="stAll"></span>
+      </div>
+      <div class="bd stbox">
+        <div class="stbar">
+          <span class="stseg" id="stGran">
+            <button class="sg" data-g="y">按年</button>
+            <button class="sg on" data-g="m">按月</button>
+            <button class="sg" data-g="d">按日</button>
+          </span>
+          <span class="stseg" id="stMet">
+            <button class="sg on" data-m="total">净收益</button>
+            <button class="sg" data-m="itemTotal">物品</button>
+            <button class="sg" data-m="coins">梦幻币</button>
+            <button class="sg" data-m="cost">支出</button>
+          </span>
+        </div>
+        <div class="stkpi" id="stKpi"></div>
+        <div class="stchart" id="stChart"></div>
+        <div class="stitbar">
+          <span class="stl">物品维度</span>
+          <span class="stseg sm" id="stMode">
+            <button class="sg on" data-md="item">按物品</button>
+            <button class="sg" data-md="cat">按大类</button>
+          </span>
+        </div>
+        <div class="sthead" id="stHead"></div>
+        <div class="stitems" id="stItems"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -335,8 +429,14 @@ let CUR = null;       // 正在编辑的那一天
 let QY = '';          // 列表的年份筛选：'' = 全部年份，否则 'YYYY'
 let QM = '';          // 列表的月份筛选：'' = 全部月份，否则 '01'~'12'
 let QF = false;       // 用户是否手动改过筛选（没改过就跟着最新年月走）
-let LV = 'list';      // 左栏当前页签：list（列表）/ cal（日历）
+let LV = 'list';      // 收益页签里的子页签：list（列表）/ cal（日历）
 let CAL = {y: 0, m: 0};   // 日历当前显示的月份（m: 1~12）
+let MT = 'inc';       // 左栏主页面签：inc（收益＝当前的列表/日历）/ stat（统计）
+let ST = {g: 'm', met: 'total', md: 'item'};   // 统计页签：粒度(y/m/d) · 指标 · 物品维度模式(item/cat)
+const ST_MET = {total: '净收益', itemTotal: '物品', coins: '梦幻币', cost: '支出'};
+const ST_G = {y: '年', m: '月', d: '日'};
+const stItemAmt = d => num(d.itemTotal != null ? d.itemTotal
+  : (d.items || []).reduce((a, it) => a + num(it.qty) * num(it.price), 0));
 
 function toast(msg, bad){
   const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
@@ -548,6 +648,159 @@ function renderCal(){
   $('calMonth').textContent = CAL.y + ' 年 ' + p2(CAL.m) + ' 月';
   $('calSum').innerHTML = '本月 <b class="' + moneyCls(msum) + '">' + fmt(msum) + '</b> 万';
   $('calGrid').innerHTML = html;
+}
+
+/* ---------- 左栏主页面签：收益（当前界面）/ 统计（按年·月·日 + 各维度） ---------- */
+function setMT(v){
+  MT = (v === 'stat') ? 'stat' : 'inc';
+  const onStat = (MT === 'stat');
+  const tabs = $('mtabs').querySelectorAll('.mtab');
+  for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.mt === MT);
+  $('lvTitle').textContent = onStat ? '📊 收益统计' : '📈 收益明细';
+  $('lvTabs').style.display = onStat ? 'none' : '';   // 统计页签下不带「列表 / 日历 / 新增」
+  document.body.classList.toggle('statmode', onStat);              // 整个界面切到「统计」
+  document.querySelector('.main').classList.toggle('statmode', onStat);
+  if (onStat) renderStat(); else setLV(LV);           // 回到收益：恢复上次的 列表 / 日历
+}
+/* 时间维度聚合：g = y（按年）/ m（按月）/ d（按日） */
+function stAgg(rows, g){
+  const map = new Map();
+  rows.forEach(d => {
+    const key = g === 'y' ? d.date.slice(0, 4) : (g === 'm' ? d.date.slice(0, 7) : d.date);
+    let o = map.get(key);
+    if (!o){ o = {k: key, n: 0, total: 0, itemTotal: 0, coins: 0, cost: 0}; map.set(key, o); }
+    o.n++;
+    o.total += num(d.total);
+    o.itemTotal += stItemAmt(d);
+    o.coins += num(d.coins);
+    o.cost += num(d.cost);
+  });
+  return Array.from(map.values()).sort((a, b) => a.k.localeCompare(b.k));
+}
+function stLabel(k, g){
+  if (g === 'y') return k;
+  if (g === 'm') return k.slice(2);        // 2026-12 → 26-12
+  return k.slice(5);                       // 2026-12-23 → 12-23
+}
+/* 柱状图（宽屏版）：按 ST.met 选中的指标，正值红 / 负值绿 / 0 灰 */
+function stChartDraw(agg){
+  const g = ST.g, met = ST.met;
+  let arr = agg;
+  if (g === 'd' && arr.length > 62) arr = arr.slice(arr.length - 62);   // 按日最多看最近 62 天
+  const n = arr.length;
+  if (!n){ $('stChart').innerHTML = '<div class="stempty">还没有收益记录</div>'; return; }
+  const vals = arr.map(o => num(o[met]));
+  const maxPos = Math.max(0, Math.max.apply(null, vals));
+  const maxNeg = Math.max(0, Math.max.apply(null, vals.map(v => -v)));
+  const W = 1200, H = 260, top = 18, bot = 222;
+  const span = (maxPos + maxNeg) || 1;
+  const scale = (bot - top) / span;
+  const baseY = maxNeg > 0 ? (top + maxPos * scale) : bot;
+  const gap = n > 40 ? 2 : (n > 18 ? 4 : 8);
+  const bw = Math.max(4, Math.min(56, (W - 8 - gap * (n - 1)) / n));
+  const x0 = (W - (n * bw + (n - 1) * gap)) / 2;
+  const fs = n > 40 ? 10 : 12;
+  const every = Math.max(1, Math.ceil(n / 16));
+  let bars = '', labs = '';
+  for (let i = 0; i < n; i++){
+    const o = arr[i], v = vals[i];
+    const x = x0 + i * (bw + gap);
+    const h = Math.abs(v) * scale;
+    const y = v >= 0 ? baseY - h : baseY;
+    const col = v > 0 ? '#ff6b6b' : (v < 0 ? '#4fd18b' : '#8fa3bd');
+    const tip = o.k + ' ｜ ' + ST_MET[met] + ' ' + fmt(v) + ' 万 ｜ ' + o.n + ' 天';
+    if (v){ bars += '<g><title>' + esc(tip) + '</title><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+      '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, h).toFixed(1) + '" rx="2" fill="' + col + '"></rect></g>'; }
+    if (n <= 16 || i % every === 0 || i === n - 1){
+      labs += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 14) + '" font-size="' + fs +
+        '" fill="#7d8fa8" text-anchor="middle">' + esc(stLabel(o.k, g)) + '</text>';
+    }
+  }
+  const line = '<line x1="4" y1="' + baseY.toFixed(1) + '" x2="' + (W - 4) + '" y2="' + baseY.toFixed(1) +
+    '" stroke="#2a3a54" stroke-width="1"></line>';
+  const best = arr.reduce((a, o) => Math.abs(num(o[met])) > Math.abs(num(a[met])) ? o : a, arr[0]);
+  const cap = '<div class="stcap"><span>' + ST_MET[met] + ' · 按' + ST_G[g] +
+    (g === 'd' && agg.length > 62 ? '（最近 62 天）' : '') + ' · 共 ' + n + ' 个' + ST_G[g] + '</span><span>最高 ' +
+    esc(stLabel(best.k, g)) + ' · ' + fmt(num(best[met])) + ' 万（' + best.n + ' 天）</span></div>';
+  $('stChart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">' + line + bars + labs + '</svg>' + cap;
+}
+/* 物品维度：按物品 / 按大类（金额倒序，带占比） */
+function stItemRows(rows){
+  const map = new Map();
+  rows.forEach(d => (d.items || []).forEach(it => {
+    const nm = String(it.name || '').trim();
+    if (!nm) return;
+    let o = map.get(nm);
+    if (!o){ o = {name: nm, qty: 0, amt: 0, n: 0, days: new Set()}; map.set(nm, o); }
+    const q = num(it.qty), p = num(it.price);
+    o.qty += q; o.amt += q * p; o.n++; o.days.add(d.date);
+  }));
+  return Array.from(map.values()).sort((a, b) => b.amt - a.amt);
+}
+function stCatRows(rows){
+  const map = new Map();
+  rows.forEach(d => (d.items || []).forEach(it => {
+    const nm = String(it.name || '').trim();
+    if (!nm) return;
+    const t = tabOfName(nm) || '__custom__';
+    const title = t === '__custom__' ? '其他 · 手动输入' : (TAB_TITLE[t] || t);
+    let o = map.get(title);
+    if (!o){ o = {name: title, qty: 0, amt: 0, n: 0, days: new Set()}; map.set(title, o); }
+    const q = num(it.qty), p = num(it.price);
+    o.qty += q; o.amt += q * p; o.n++; o.days.add(d.date);
+  }));
+  return Array.from(map.values()).sort((a, b) => b.amt - a.amt);
+}
+function renderStItems(rows){
+  const byItem = (ST.md !== 'cat');
+  const arr = byItem ? stItemRows(rows) : stCatRows(rows);
+  const head = $('stHead');
+  if (!arr.length){
+    head.style.display = 'none';
+    $('stItems').innerHTML = '<div class="stempty">还没有物品收益明细</div>';
+    return;
+  }
+  head.style.display = '';
+  head.innerHTML = '<span>图标</span><span>' + (byItem ? '物品名称' : '大类') + '</span><span>分类（大类）</span>' +
+    '<span>数量</span><span>天数</span><span>合计（万）</span><span>占比</span><span>占比条</span>';
+  const tot = arr.reduce((a, o) => a + o.amt, 0) || 1;
+  $('stItems').innerHTML = arr.map(o => {
+    const pct = Math.round(o.amt / tot * 100);
+    const ic = itemIconHtml(o.name);
+    const cat = byItem ? (TAB_TITLE[tabOfName(o.name)] || (tabOfName(o.name) ? tabOfName(o.name) : '其他 · 手动输入')) : ('共 ' + o.n + ' 条明细');
+    const tip = o.name + ' ｜ 合计 ' + fmt(o.amt) + ' 万 ｜ 数量 ' + fmt(o.qty) + ' ｜ 出现 ' + o.days.size + ' 天';
+    return '<div class="sit" title="' + esc(tip) + '">' +
+      '<span class="si">' + ic + '</span>' +
+      '<span class="sn">' + esc(o.name) + '</span>' +
+      '<span class="sc">' + esc(cat) + '</span>' +
+      '<span class="sq">' + fmt(o.qty) + '</span>' +
+      '<span class="sd">' + o.days.size + ' 天</span>' +
+      '<span class="sv' + (o.amt ? '' : ' zero') + '">' + fmt(o.amt) + '</span>' +
+      '<span class="sq">' + pct + '%</span>' +
+      '<span class="sp2"><span class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></span></span>' +
+    '</div>';
+  }).join('');
+}
+function renderStat(){
+  const rows = DAYS.filter(d => dateOk(d.date)).slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!rows.length){
+    $('stAll').textContent = '';
+    $('stKpi').innerHTML = '';
+    $('stChart').innerHTML = '<div class="stempty">还没有收益记录，先到「收益」页签记一天</div>';
+    $('stHead').style.display = 'none';
+    $('stItems').innerHTML = '';
+    return;
+  }
+  let total = 0, itemTotal = 0, coins = 0, cost = 0;
+  rows.forEach(d => { total += num(d.total); itemTotal += stItemAmt(d); coins += num(d.coins); cost += num(d.cost); });
+  $('stAll').textContent = '全部 ' + rows.length + ' 天';
+  $('stKpi').innerHTML =
+    '<div class="sk"><div class="kk">净收益合计（万）</div><div class="vv ' + moneyCls(total) + '">' + fmt(total) + '</div></div>' +
+    '<div class="sk"><div class="kk">物品收益（万）</div><div class="vv plain">' + fmt(itemTotal) + '</div></div>' +
+    '<div class="sk"><div class="kk">梦幻币（万）</div><div class="vv plain">' + fmt(coins) + '</div></div>' +
+    '<div class="sk"><div class="kk">支出（万）</div><div class="vv plain">' + fmt(cost) + '</div></div>';
+  stChartDraw(stAgg(rows, ST.g));
+  renderStItems(rows);
 }
 
 /* ---------- 明细编辑 ---------- */
@@ -797,6 +1050,7 @@ function renderEditor(){
   const sd = dateOk(CUR.date);                 // 换了日期 → 日历跟到那个月
   if (sd){ CAL.y = Number(sd.slice(0, 4)); CAL.m = Number(sd.slice(5, 7)); }
   renderCal();
+  if (MT === 'stat') renderStat();             // 正在看「统计」页签时，记录变了同步刷新
 }
 
 /* ---------- 事件 ---------- */
@@ -895,6 +1149,25 @@ $('lvTabs').addEventListener('click', e => {
   const b = e.target.closest('.tab');
   if (b) setLV(b.dataset.lv);
 });
+/* 左栏主页面签：收益 / 统计 */
+$('mtabs').addEventListener('click', e => {
+  const b = e.target.closest('.mtab');
+  if (b) setMT(b.dataset.mt);
+});
+/* 统计：粒度（年 / 月 / 日）· 指标（净收益 / 物品 / 梦幻币 / 支出）· 物品维度（按物品 / 按大类） */
+function stSegPick(box, b){ box.querySelectorAll('.sg').forEach(x => x.classList.toggle('on', x === b)); }
+$('stGran').addEventListener('click', e => {
+  const b = e.target.closest('.sg'); if (!b) return;
+  ST.g = b.dataset.g; stSegPick($('stGran'), b); renderStat();
+});
+$('stMet').addEventListener('click', e => {
+  const b = e.target.closest('.sg'); if (!b) return;
+  ST.met = b.dataset.m; stSegPick($('stMet'), b); renderStat();
+});
+$('stMode').addEventListener('click', e => {
+  const b = e.target.closest('.sg'); if (!b) return;
+  ST.md = b.dataset.md; stSegPick($('stMode'), b); renderStat();
+});
 /* 日历：翻月 / 回今天 / 点日期 */
 $('calPrev').addEventListener('click', () => { CAL.m--; if (CAL.m < 1){ CAL.m = 12; CAL.y--; } renderCal(); });
 $('calNext').addEventListener('click', () => { CAL.m++; if (CAL.m > 12){ CAL.m = 1; CAL.y++; } renderCal(); });
@@ -921,11 +1194,6 @@ $('calGrid').addEventListener('click', e => {
 });
 
 if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
-load();
-</script>
-</body>
-</html>
-) === '1') document.body.classList.add('embed');
 load();
 </script>
 </body>
