@@ -483,10 +483,6 @@
       </select>
       <label>角色等级</label>
       <input id="level" type="number" min="65" max="175" step="1" value="175" />
-      <label>修炼类型</label>
-      <select id="xtype">
-        <option>物理攻击</option><option>物理防御</option><option>法术攻击</option><option>法术防御</option>
-      </select>
       <span class="saved" id="savedTip"></span>
     </div>
   </header>
@@ -1748,7 +1744,6 @@ function renderStatBoard(){
 
 function renderAll(){
   document.getElementById('level').value = st.level;
-  document.getElementById('xtype').value = st.type;
   renderItems(); renderStats(); renderByAdvice(); renderHist(); renderPL(); renderGradeDist(); renderReqTable(); renderStatBoard();
 }
 
@@ -2287,9 +2282,6 @@ document.getElementById('level').addEventListener('change', e => {
   if (!v || v < 65) v = 65;
   if (v > 175) v = 175;
   st.level = v; e.target.value = v; persist(); renderAll();
-});
-document.getElementById('xtype').addEventListener('change', e => {
-  st.type = e.target.value; persist();
 });
 /* 顶部「区物价」下拉：选一个区 → 整份套用 */
 document.getElementById('zoneSel').addEventListener('change', e => {
