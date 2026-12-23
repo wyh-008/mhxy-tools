@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>区物价维护 · 梦幻西游工具助手</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111c2e'/%3E%3Ctext x='32' y='44' font-size='32' text-anchor='middle' fill='%23ffcc55'%3E%F0%9F%92%B0%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#0d1420; --bg2:#121c2c; --panel:#172234; --panel2:#1e2b40;
+    --line:#2a3a54; --txt:#e8eef8; --dim:#8fa3bd; --gold:#ffcc55;
+    --green:#4fd18b; --red:#ff6b6b; --blue:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:radial-gradient(1200px 600px at 50% -10%,#1b2b44 0%,var(--bg) 60%);
+    color:var(--txt);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:14px}
+  a{color:var(--blue);text-decoration:none}
+  input,select,textarea{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:6px 9px;font-size:13.5px;outline:none;font-family:inherit}
+  input:focus,select:focus{border-color:var(--blue)}
+  input[type=number]{width:82px;text-align:center}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+  .wrap{max-width:1660px;margin:0 auto;padding:10px 14px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;flex:0 0 auto}
+  h1{font-size:19px;margin:0;letter-spacing:1px}
+  h1 small{font-size:12px;color:var(--dim);font-weight:400;margin-left:8px}
+  .ctrl{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+  .back{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:8px;padding:5px 11px;font-size:13px;color:#cfe0f5}
+  .back:hover{border-color:#3f628f}
+  .saved{font-size:12px;color:var(--dim)}
+
+  .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 12px;
+    font-size:13px;cursor:pointer;font-family:inherit}
+  .btn:hover{border-color:#3f628f;background:#22324a}
+  .btn.primary{background:linear-gradient(180deg,#2f5d97,#234a7c);border-color:#3c70ae;color:#eaf3ff;font-weight:600}
+  .btn.primary:hover{background:linear-gradient(180deg,#376cb0,#28538a)}
+  .btn.danger{color:#ffb3b3;border-color:#5c2f2f}
+  .btn.tiny{padding:2px 8px;font-size:12px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr);gap:10px;overflow:hidden}
+  .card{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:12px;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .card-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .card-hd h2{margin:0;font-size:14.5px;letter-spacing:.5px}
+  .card-hd .hint{font-size:11.5px;color:var(--dim);font-weight:400}
+  .card-bd{flex:1 1 auto;min-height:0;overflow-y:auto;padding:8px 12px 12px}
+
+  .zlist{display:flex;flex-direction:column;gap:7px}
+  .zitem{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#16202f;cursor:pointer;position:relative}
+  .zitem:hover{border-color:#3f628f}
+  .zitem.on{border-color:var(--blue);background:#1a2a41}
+  .zitem .nm{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .zitem .nm .act{font-size:10.5px;color:#0d1420;background:var(--gold);border-radius:999px;padding:1px 6px;font-weight:700}
+  .zitem .nt{font-size:11.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px}
+  .zitem .tm{font-size:11px;color:#6f83a0;margin-top:2px}
+  .zitem .ops{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .empty{color:var(--dim);font-size:13px;line-height:1.8;padding:14px 6px;text-align:center}
+
+  /* 页签 */
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;padding:8px 12px 0;flex:0 0 auto}
+  .tab{background:#16202f;border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;
+    padding:6px 12px;font-size:13px;color:var(--dim);cursor:pointer;white-space:nowrap}
+  .tab:hover{color:var(--txt)}
+  .tab.on{background:var(--panel2);color:var(--txt);border-color:#3f628f;font-weight:600}
+  .tabpane{display:none;flex:1 1 auto;min-height:0;overflow-y:auto;padding:10px 12px 12px}
+  .tabpane.on{display:block}
+  .tabpane::-webkit-scrollbar{width:9px} .tabpane::-webkit-scrollbar-thumb{background:transparent;border-radius:9px}
+  .tabpane:hover::-webkit-scrollbar-thumb{background:#2f4463}
+
+  #editBody{display:contents}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .row label{color:var(--dim);font-size:12.5px;flex:0 0 auto}
+  #zName{width:180px;font-size:15px;font-weight:600}
+  #zNote{flex:1 1 200px;min-width:150px}
+
+  /* 90~150 级装备：等级切换条 */
+  .gchip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px;color:var(--dim)}
+  .gchip .btn.on{background:linear-gradient(180deg,#2f5d97,#234a7c);border-color:#3c70ae;color:#fff;font-weight:600}
+  .gchip .nt{font-size:11.5px;color:#7d92ae}
+
+  .sec{font-size:12.5px;color:var(--dim);margin:10px 0 4px;display:flex;align-items:center;gap:8px}
+  .sec:first-child{margin-top:0}
+  .sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .sec .avg{color:var(--gold);font-weight:600;white-space:nowrap}
+  table.pt{width:100%;border-collapse:collapse;font-size:13px}
+  table.pt th{color:var(--dim);font-weight:600;font-size:12px;padding:5px 4px;text-align:center;
+    border-bottom:1px solid var(--line);white-space:nowrap;background:#1d2a3f;position:sticky;top:0}
+  table.pt td{padding:2px 4px;border-bottom:1px solid #223049;text-align:center;vertical-align:middle}
+  table.pt td.l{text-align:left;padding-left:8px;white-space:nowrap}
+  table.pt td.l b{font-weight:600}
+  table.pt td.l .nt{color:#7d92ae;font-size:11.5px;margin-left:6px}
+  table.pt tbody tr:hover{background:#1b283c}
+  table.pt .def{color:#6f83a0;font-size:12px}
+  table.pt input[type=number]{width:74px;padding:3px 6px;font-size:13px}
+  .changed{color:var(--gold);font-weight:700}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+  .addrow{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;font-size:12.5px;color:var(--dim)}
+  .addrow input[type=text]{width:120px}
+  .addrow select{padding:4px 6px;font-size:12.5px}
+
+  .footbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex:0 0 auto;flex-wrap:wrap}
+  .footbar .st{font-size:12px;color:var(--dim);margin-left:auto}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+    background:#1f3350;border:1px solid #3b5c86;color:#e8f2ff;font-size:13px;border-radius:10px;padding:8px 16px;
+    transition:opacity .18s,transform .18s;z-index:99;max-width:80vw}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (max-width:980px){
+    .main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+    .grid3{grid-template-columns:1fr}
+    .grid2{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="back" href="/">← 首页</a>
+    <h1>💰 区物价维护 <small>逐物品填价（装备按部位 · 武器按类型 · 三药/烹饪逐种），跑宝宝环按「类别均价」套用</small></h1>
+    <div class="ctrl">
+      <span class="saved" id="savedTip"></span>
+      <button class="btn primary" id="btnNew">＋ 新建区</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="card">
+      <div class="card-hd"><h2>🏷️ 区列表</h2><span class="hint" id="zCount"></span></div>
+      <div class="card-bd"><div class="zlist" id="zlist"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <h2 id="editTitle">✏️ 编辑</h2>
+        <span class="hint" id="editHint">改动自动保存</span>
+      </div>
+      <div class="tabs" id="tabs"></div>
+      <div class="tabpane on" id="pane-edit0">
+        <div class="empty" id="editEmpty">左边选一个区，或者点右上角「＋ 新建区」。</div>
+      </div>
+      <div class="tabpane" id="pane-edit1"></div>
+      <div class="tabpane" id="pane-edit2"></div>
+      <div class="tabpane" id="pane-edit3"></div>
+      <div class="tabpane" id="pane-edit4"></div>
+      <div class="tabpane" id="pane-edit5"></div>
+      <div class="tabpane" id="pane-edit6"></div>
+      <div class="tabpane" id="pane-edit7"></div>
+      <div class="footbar" id="footbar" style="display:none">
+        <button class="btn" id="btnActive">☆ 设为当前区</button>
+        <button class="btn" id="btnDup">⧉ 复制为新区</button>
+        <button class="btn" id="btnReset">↺ 恢复默认价</button>
+        <button class="btn danger" id="btnDel">🗑 删除该区</button>
+        <span class="st" id="footSt"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const GRADES = ['80','90','100','110','120','130','140','150'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n); };
+
+let CAT = [];            // 物品目录（服务端下发）
+let DEF = { prices:{}, grades:{}, books:{}, bookSlots:{}, irons:{}, fruit:100, claimCost:10 };
+/* 制造指南书按部位分（项链/腰带/头盔/铠甲/靴子/武器）；百炼精铁不分部位 */
+const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['ar','铠甲'],['bt','靴子'],['wp','武器']];
+function bookSlotVal(lv, c){ const s = (cur && cur.bookSlots || {})[lv]; return s ? (Number(s[c]) || 0) : 0; }
+function bookAvg(lv){
+  const vs = BOOK_SLOTS.map(([c]) => bookSlotVal(lv, c)).filter(v => v > 0);
+  return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 100) / 100 : 0;
+}
+let SRV = [], activeId = '', cur = null, curId = null;
+let tabIdx = 0;
+let saveTimer = null, saving = false;
+
+/* 页签定义：名字 → 取哪些物品（按 catalog 的 g 字段） */
+const TABS = [
+  { k:'e60', t:'🛡 60级 装备/武器', pick: c => /^60级/.test(c.g) },
+  { k:'e70', t:'🛡 70级 装备/武器', pick: c => /^70级/.test(c.g) },
+  { k:'e80', t:'🛡 80级 装备/武器', pick: c => /^80级/.test(c.g) },
+  { k:'e9',  t:'🛡 90~150级 装备/武器', pick: c => /^(9\d|1[0-5]\d)级/.test(c.g) },
+  { k:'sy',  t:'💊 三级药',         pick: c => c.cat === 'sanyao' },
+  { k:'pr',  t:'🍜 烹饪',           pick: c => c.cat === 'pengren' },
+  { k:'ot',  t:'🌸 花卉·乐器·其它',  pick: c => c.cat === 'hua' || c.cat === 'yueqi' || c.cat === 'jy1' || c.cat === 'jy2' || c.cat === 'zhaoren' || c.cat === 'bysp' || c.cat === 'bysz' || c.cat === 'ptbb' || c.cat === 'giveup' },
+  { k:'gr',  t:'📚 书铁·修炼果',     pick: null },
+];
+const CAT_TITLE = { eq60a:'60级装备', eq60w:'60级武器', eq70a:'70级装备', eq70w:'70级武器',
+  eq80a:'80级装备', eq80w:'80级武器', sanyao:'三药', pengren:'烹饪', hua:'花卉', yueqi:'乐器',
+  jy1:'一级家具', jy2:'二级家具', zhaoren:'找人', bysp:'变异宝宝·垃圾', bysz:'变异宝宝·指定',
+  ptbb:'普通宝宝·指定', giveup:'放弃/不交' };
+
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* 全部物品 = 官方目录 + 本区自定义 */
+function allItems(){
+  const custom = (cur && cur.custom) || [];
+  return CAT.concat(custom);
+}
+function itemDef(id){
+  const c = CAT.find(x => x.id === id);
+  return c ? c.def : 0;
+}
+/* 类别均价（与服务端 cat_prices 同算法） */
+function catAvg(){
+  const acc = {};
+  allItems().forEach(c => {
+    const v = Number((cur.prices || {})[c.id]); if (!(v > 0)) return;
+    const a = acc[c.cat] || (acc[c.cat] = [0, 0]); a[0] += v; a[1] += 1;
+  });
+  const out = {};
+  Object.keys(acc).forEach(k => { out[k] = Math.round(acc[k][0] / acc[k][1] * 100) / 100; });
+  return out;
+}
+
+/* ===== 数据加载 ===== */
+function loadAll(keepId){
+  return fetch('/api/servers', {cache:'no-store'}).then(r => r.json()).then(d => {
+    DEF = d.defaults || DEF;
+    CAT = Array.isArray(d.catalog) ? d.catalog : [];
+    SRV = Array.isArray(d.servers) ? d.servers : [];
+    activeId = d.activeId || '';
+    renderList();
+    const want = keepId || curId;
+    if (want && SRV.some(s => s.id === want)) selectZone(want, true);
+    else if (SRV.length) selectZone(SRV.some(s => s.id === activeId) ? activeId : SRV[0].id, true);
+    else { curId = null; cur = null; renderEditor(); }
+  }).catch(() => toast('读取区物价失败（服务未启动？）'));
+}
+
+function renderList(){
+  const box = $('zlist');
+  $('zCount').textContent = SRV.length ? (SRV.length + ' 个区') : '';
+  if (!SRV.length){
+    box.innerHTML = '<div class="empty">还没有区。<br />点右上角「＋ 新建区」开始维护第一份物价。</div>';
+    return;
+  }
+  box.innerHTML = SRV.map(s => {
+    const t = s.updatedAt ? new Date(s.updatedAt) : null;
+    const tm = t ? (t.toLocaleDateString('zh-CN') + ' ' + t.toLocaleTimeString('zh-CN', {hour12:false}).slice(0,5)) : '';
+    return `<div class="zitem ${s.id === curId ? 'on' : ''}" data-zid="${esc(s.id)}">
+      <div class="nm">${esc(s.name)}${s.id === activeId ? '<span class="act">当前区</span>' : ''}</div>
+      <div class="nt">${esc(s.note || '（无备注）')}</div>
+      <div class="tm">更新 ${esc(tm)}</div>
+      <div class="ops">
+        ${s.id === activeId ? '' : `<button class="btn tiny" data-act="${esc(s.id)}">设为当前区</button>`}
+        <button class="btn tiny" data-edt="${esc(s.id)}">编辑</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectZone(id, silent){
+  const s = SRV.find(x => x.id === id); if (!s) return;
+  curId = s.id;
+  cur = JSON.parse(JSON.stringify(s));
+  if (!Array.isArray(cur.custom)) cur.custom = [];
+  if (!cur.prices) cur.prices = {};
+  renderList(); renderEditor();
+  if (!silent) $('savedTip').textContent = '';
+}
+
+function newZone(){
+  curId = null;
+  cur = { id:'', name:'', note:'', prices: Object.assign({}, DEF.prices), custom: [],
+          grades: Object.assign({}, DEF.grades), books: Object.assign({}, DEF.books),
+          bookSlots: JSON.parse(JSON.stringify(DEF.bookSlots || {})),
+          irons: Object.assign({}, DEF.irons), fruit: DEF.fruit, claimCost: DEF.claimCost };
+  renderList(); renderEditor();
+  tabIdx = 0; switchTab(0);
+  $('zName').focus();
+  toast('已按默认价新建一份，填好区名后会自动保存');
+}
+
+/* ===== 页签 ===== */
+function renderTabs(){
+  $('tabs').innerHTML = TABS.map((t, i) =>
+    `<button class="tab ${i === tabIdx ? 'on' : ''}" data-ti="${i}">${esc(t.t)}</button>`).join('');
+  $('tabs').style.display = cur ? 'flex' : 'none';
+}
+function switchTab(i){
+  tabIdx = i;
+  document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', Number(b.dataset.ti) === i));
+  document.querySelectorAll('.tabpane[id^="pane-edit"]').forEach((p, k) => p.classList.toggle('on', k === i));
+}
+$('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('.tab'); if (b) switchTab(Number(b.dataset.ti));
+});
+
+/* ===== 编辑区渲染 ===== */
+function itemRow(it, avg){
+  const v = Number((cur.prices || {})[it.id]) || 0;
+  const d = itemDef(it.id);
+  const chg = Math.abs(v - d) > 1e-9;
+  return `<tr>
+    <td class="l"><b>${esc(it.name)}</b>${it.note ? `<span class="nt">${esc(it.note)}</span>` : ''}</td>
+    <td><input type="number" min="0" step="0.5" value="${esc(fmt(v))}" class="${chg ? 'changed' : ''}" data-pid="${esc(it.id)}"
+        title="${chg ? '默认 ' + esc(fmt(d)) + '（当前已改）' : '默认价 ' + esc(fmt(d))}" /></td>
+    <td>${it.custom ? `<button class="btn tiny danger" data-delitem="${esc(it.id)}" title="删掉这个自定义物品">✕</button>` : ''}</td>
+  </tr>`;
+}
+
+function groupTable(list, avg){
+  /* 按 g 分组：每组「标题 + 两列并排物品表」+ 该组类别的均价
+     （「默认」「分组」列已去掉：默认价放在单价框的悬停提示里，分组名就在标题上 —— 这样一行能排两列物品） */
+  const gs = [];
+  list.forEach(it => { if (!gs.includes(it.g)) gs.push(it.g); });
+  const isGearGroup = g => g.includes('装备') || g.includes('武器');
+  const half = (arr, g) => arr.length ? `<table class="pt"><thead><tr>
+        <th style="text-align:left;padding-left:8px">物品名${isGearGroup(g) ? '（官方名称）' : ''}</th>
+        <th>单价(万)</th><th></th></tr></thead>
+        <tbody>${arr.map(it => itemRow(it, avg)).join('')}</tbody></table>` : '';
+  return gs.map(g => {
+    const arr = list.filter(x => x.g === g);
+    const cats = Array.from(new Set(arr.map(x => x.cat))).filter(Boolean);
+    const avgs = cats.map(c => `${CAT_TITLE[c] || c} 均价 <span class="avg">${avg[c] == null ? '—' : fmt(avg[c])}</span>`).join('　');
+    const cut = Math.ceil(arr.length / 2);           /* 左列前半、右列后半（按列读） */
+    return `<div class="sec">${esc(g)}　${avgs}</div>
+      <div class="grid2">${half(arr.slice(0, cut), g)}${half(arr.slice(cut), g)}</div>`;
+  }).join('');
+}
+
+function renderEditor(){
+  const foot = $('footbar'), empty = $('editEmpty');
+  renderTabs();
+  if (!cur){
+    $('pane-edit0').innerHTML = '<div class="empty">左边选一个区，或者点右上角「＋ 新建区」。</div>';
+    ['pane-edit1','pane-edit2','pane-edit3','pane-edit4','pane-edit5','pane-edit6','pane-edit7'].forEach(id => $(id).innerHTML = '');
+    foot.style.display = 'none'; $('editTitle').textContent = '✏️ 编辑';
+    return;
+  }
+  foot.style.display = 'flex';
+  $('editTitle').textContent = curId ? ('✏️ 编辑：' + (cur.name || '未命名')) : '➕ 新建区';
+  const avg = catAvg();
+  const all = allItems().map(c => Object.assign({}, c, { custom: !CAT.some(x => x.id === c.id) }));
+
+  const ZONE_LEVELS = ['90', '100', '110', '120', '130', '140', '150'];
+  if (!ZONE_LEVELS.includes(gearLv)) gearLv = '90';
+  const gearPick = c => new RegExp('^' + gearLv + '级').test(c.g);
+  TABS.forEach((t, i) => {
+    const pane = $('pane-edit' + i);
+    const isGear = t.k === 'e9';
+    const pick = isGear ? gearPick : t.pick;
+    const body = isGear ? (gearPickerHtml() + gearBookIronHtml(gearLv) + groupTable(all.filter(pick), avg) + addRowHtml(i))
+      : (pick ? groupTable(all.filter(pick), avg) + addRowHtml(i) : gradePaneHtml());
+    if (i === 0){
+      pane.innerHTML = `<div class="row" style="margin-bottom:10px">
+          <label>区名</label><input id="zName" maxlength="40" placeholder="如：天下无双 / 生日快乐" />
+          <label>备注</label><input id="zNote" maxlength="200" placeholder="可选，如：2026-12 行情" />
+        </div>` + body;
+    } else {
+      pane.innerHTML = body;
+    }
+    if (pane.querySelector('#zName')){
+      pane.querySelector('#zName').value = cur.name || '';
+      pane.querySelector('#zNote').value = cur.note || '';
+    }
+  });
+
+  const isAct = curId && curId === activeId;
+  $('btnActive').textContent = isAct ? '★ 已是当前区' : '☆ 设为当前区';
+  $('btnActive').disabled = !curId || isAct;
+  $('btnDup').disabled = !curId;
+  $('btnDel').disabled = !curId;
+  $('footSt').textContent = curId ? (isAct ? '这是当前区（首页/跑宝宝环默认用它）' : '未设为当前区')
+    : '新建中：填好区名会自动保存到左侧列表';
+  switchTab(tabIdx);
+}
+
+function addRowHtml(i){
+  const opts = Object.keys(CAT_TITLE).map(k => `<option value="${k}">${esc(CAT_TITLE[k])}</option>`).join('');
+  return `<div class="addrow">
+    <span>＋ 自定义物品</span>
+    <input type="text" id="ai_name_${i}" placeholder="物品名" maxlength="24" />
+    <select id="ai_cat_${i}" title="归到哪个计分类别（均价按类别算）">${opts}</select>
+    <input type="number" id="ai_price_${i}" min="0" step="0.5" placeholder="单价" />
+    <button class="btn tiny" data-additem="${i}">添加</button>
+    <span>（官方清单外、本区特有的物品可自己加，加完即存）</span>
+  </div>`;
+}
+
+function gradePaneHtml(){
+  const ir = cur.irons || {};
+  const gc = (v, d) => Math.abs((Number(v) || 0) - (Number(d) || 0)) > 1e-9 ? 'changed' : '';
+  const dsl = DEF.bookSlots || {};
+  const bookRow = ([c, nm]) => `<tr><td class="l"><b>📕 ${nm}书</b></td>
+      ${GRADES.map(x => {
+        const v = bookSlotVal(x, c), d = (dsl[x] || {})[c];
+        return `<td><input type="number" min="0" step="10" value="${esc(fmt(v))}"
+             class="${gc(v, d)}" title="${x} 级${nm}制造指南书" data-bslv="${x}" data-bsc="${c}" /></td>`;
+      }).join('')}</tr>`;
+  return `<div class="sec">制造指南书 — 按部位（万）　<span class="nt">项链/腰带/头盔/铠甲/靴子/武器 各一个价</span></div>
+    <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">指南书部位</th>
+      ${GRADES.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>
+      <tbody>
+        ${BOOK_SLOTS.map(bookRow).join('')}
+        <tr><td class="l"><b>📊 书均价</b><span class="nt">6 部位非 0 均值 · 派生</span></td>
+          ${GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+      </tbody></table>
+    <div class="sec" style="margin-top:14px">百炼精铁 — 不分部位（万）</div>
+    <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">等级</th>
+      ${GRADES.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><td class="l"><b>🔩 百炼精铁</b></td>
+          ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
+             class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
+      </tbody></table>
+    <div class="sec" style="margin-top:14px">其他固定项（万）</div>
+    <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">项目</th><th>单价</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td class="l"><b>🍑 修炼果</b></td>
+          <td><input type="number" min="0" step="5" value="${esc(fmt(cur.fruit))}"
+             class="${gc(cur.fruit, DEF.fruit)}" data-fruit="1" /></td>
+          <td class="def">修炼点 170 点 = 1 个果；跑满 100 环 760 点 = 4 个果</td></tr>
+        <tr><td class="l"><b>📜 领取成本</b></td>
+          <td><input type="number" min="0" step="1" value="${esc(fmt(cur.claimCost))}"
+             class="${gc(cur.claimCost, DEF.claimCost)}" data-claim="1" /></td>
+          <td class="def">每轮领任务固定花费（50 体力 + 10 万），计入本轮成本</td></tr>
+      </tbody></table>
+    <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
+      · 制造指南书<b>按部位分开</b>（项链/腰带/头盔/铠甲/靴子/武器 各一价），百炼精铁不分部位；
+      盈亏统计里「X 级书/铁」的收入估值按 <b>(书均价 + 铁) ÷ 2</b> 算，其中书均价 = 该等级 6 个部位里非 0 值的均值。<br />
+      · 这些估价只在「盈亏统计 → 智能分析」里作预估用，<b>不会写进历史战绩</b>。<br />
+      · 「设为当前区」后，跑宝宝环里选这个区就套用：物品单价（类别均价）+ 书/铁估价 + 修炼果价 + 领取成本。
+    </div>`;
+}
+
+/* 90~150 级装备：等级切换条（每级分「防具·按部位 5 种」和「武器·按类型 19 种」两张表） */
+let gearLv = '90';
+function gearPickerHtml(){
+  const lvs = [90, 100, 110, 120, 130, 140, 150];
+  return `<div class="gchip">
+    <span>等级</span>${lvs.map(v => `<button class="btn tiny ${String(v) === gearLv ? 'on' : ''}" data-gearlv="${v}">${v} 级</button>`).join('')}
+    <span class="nt" style="margin-left:6px">打造装备（90~150 级）：防具按 5 个部位（头盔/铠甲/腰带/靴子/项链）、武器按 19 个类型分别记价</span>
+  </div>`;
+}
+/* 本级「制造指南书（按部位） / 百炼精铁」（与「📚 书铁·修炼果」页签同一份数据，改哪边都同步） */
+function gearBookIronHtml(lv){
+  const ir = cur.irons || {};
+  const gc = (v, d) => Math.abs((Number(v) || 0) - (Number(d) || 0)) > 1e-9 ? 'changed' : '';
+  const dsl = (DEF.bookSlots || {})[lv] || {};
+  const rows = BOOK_SLOTS.map(([c, nm]) => {
+    const v = bookSlotVal(lv, c);
+    return `<tr><td class="l"><b>${lv} 级${nm}书</b></td>
+      <td><input type="number" min="0" step="10" value="${esc(fmt(v))}"
+           class="${gc(v, dsl[c])}" data-bslv="${lv}" data-bsc="${c}" /></td></tr>`;
+  });
+  const half = Math.ceil(rows.length / 2);
+  const tbl = rs => `<table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">制造指南书（按部位）</th>
+      <th>单价(万)</th></tr></thead><tbody>${rs.join('')}</tbody></table>`;
+  return `<div class="sec">${lv} 级制造指南书 — 按部位（万）</div>
+     <div class="grid2">${tbl(rows.slice(0, half))}${tbl(rows.slice(half))}</div>
+     <table class="pt" style="margin-top:8px"><thead><tr><th style="text-align:left;padding-left:8px">百炼精铁</th>
+       <th>单价(万)</th><th style="text-align:left">说明</th></tr></thead><tbody>
+       <tr><td class="l"><b>${lv} 级百炼精铁</b></td>
+         <td><input type="number" min="0" step="10" value="${esc(fmt(ir[lv]))}"
+              class="${gc(ir[lv], DEF.irons && DEF.irons[lv])}" data-iid="${lv}" /></td>
+         <td class="def" style="text-align:left">不分部位 · 与「书铁·修炼果」页签同步</td></tr>
+     </tbody></table>
+     <div class="mini" style="margin:6px 0 0">📊 ${lv} 级书均价 <b>${esc(fmt(bookAvg(lv)))}</b> 万（6 部位非 0 均值，盈亏统计按它算）</div>`;
+}
+
+/* ===== 保存 ===== */
+function markChanged(){
+  $('savedTip').textContent = '改动中…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(doSave, 700);
+}
+function collect(){
+  if (!cur) return null;
+  const n = $('zName'); if (n) cur.name = n.value.trim();
+  const nt = $('zNote'); if (nt) cur.note = nt.value.trim();
+  return cur;
+}
+function doSave(silent){
+  const c = collect(); if (!c) return Promise.resolve();
+  if (!c.name){ $('savedTip').textContent = '⚠ 请先填写区名'; if (!silent) toast('请先填写区名再保存'); return Promise.resolve(); }
+  const payload = { id: c.id || undefined, name: c.name, note: c.note, prices: c.prices,
+    custom: c.custom || [], books: c.books, bookSlots: c.bookSlots, irons: c.irons,
+    fruit: c.fruit, claimCost: c.claimCost };
+  saving = true;
+  return fetch('/api/servers/save', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({server: payload})})
+    .then(r => r.json()).then(d => {
+      saving = false;
+      if (!d || !d.ok){ toast('保存失败：' + ((d && d.message) || '未知错误')); return; }
+      SRV = d.servers; activeId = d.activeId;
+      const keepTab = tabIdx;
+      curId = d.server.id; cur = JSON.parse(JSON.stringify(d.server));
+      if (!Array.isArray(cur.custom)) cur.custom = [];
+      $('savedTip').textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', {hour12:false});
+      renderList(); renderEditor(); switchTab(keepTab);
+    }).catch(() => { saving = false; $('savedTip').textContent = '⚠ 保存失败（服务未响应）'; });
+}
+
+/* ===== 事件 ===== */
+$('zlist').addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (b && b.dataset.act){
+    ev.stopPropagation();
+    fetch('/api/servers/active', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: b.dataset.act})})
+      .then(r => r.json()).then(d => { if (d && d.ok){ activeId = d.activeId; SRV = d.servers; renderList(); renderEditor(); toast('已设为当前区'); }});
+    return;
+  }
+  if (b && b.dataset.edt){ ev.stopPropagation(); selectZone(b.dataset.edt); return; }
+  const it = ev.target.closest('.zitem');
+  if (it && it.dataset.zid) selectZone(it.dataset.zid);
+});
+
+document.addEventListener('input', ev => {
+  const t = ev.target; if (!cur) return;
+  if (t.id === 'zName'){ cur.name = t.value.trim(); markChanged(); return; }
+  if (t.id === 'zNote'){ cur.note = t.value.trim(); markChanged(); return; }
+  if (t.dataset.pid != null){ cur.prices[t.dataset.pid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.bid != null){ cur.books[t.dataset.bid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.bslv != null && t.dataset.bsc != null){
+    const lv = t.dataset.bslv, c = t.dataset.bsc;
+    if (!cur.bookSlots) cur.bookSlots = {};
+    if (!cur.bookSlots[lv]) cur.bookSlots[lv] = {};
+    cur.bookSlots[lv][c] = Math.max(0, Number(t.value) || 0);
+    markChanged(); return;
+  }
+  if (t.dataset.iid != null){ cur.irons[t.dataset.iid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.claim != null){ cur.claimCost = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.gid != null){ cur.grades[t.dataset.gid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.fruit != null){ cur.fruit = Math.max(0, Number(t.value) || 0); markChanged(); }
+});
+document.addEventListener('change', ev => {
+  if (ev.target.type === 'number'){ /* 更新「与默认价不同」的高亮 */ const keep = tabIdx; renderEditor(); switchTab(keep); }
+});
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t || !cur) return;
+  if (t.dataset.additem != null){
+    const i = t.dataset.additem;
+    const nm = (document.getElementById('ai_name_' + i) || {}).value || '';
+    const cat = (document.getElementById('ai_cat_' + i) || {}).value || 'hua';
+    const pr = Number((document.getElementById('ai_price_' + i) || {}).value) || 0;
+    if (!nm.trim()){ toast('请填写物品名'); return; }
+    const id = 'cx_' + Date.now().toString(36) + Math.floor(Math.random() * 99);
+    cur.custom.push({ id, name: nm.trim(), g: '自定义物品', cat, note: '' });
+    cur.prices[id] = Math.max(0, pr);
+    renderEditor(); switchTab(tabIdx); markChanged();
+    toast('已添加物品：' + nm.trim());
+    return;
+  }
+  if (t.dataset.delitem){
+    const id = t.dataset.delitem;
+    cur.custom = (cur.custom || []).filter(x => x.id !== id);
+    delete cur.prices[id];
+    renderEditor(); switchTab(tabIdx); markChanged();
+    toast('已删除该自定义物品');
+    return;
+  }
+  if (t.dataset.gearlv != null){
+    gearLv = t.dataset.gearlv;
+    renderEditor(); switchTab(tabIdx);
+  }
+});
+
+$('btnNew').addEventListener('click', newZone);
+$('btnActive').addEventListener('click', () => {
+  if (!curId) return;
+  fetch('/api/servers/active', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: curId})})
+    .then(r => r.json()).then(d => { if (d && d.ok){ activeId = d.activeId; SRV = d.servers; renderList(); renderEditor(); toast('已设为当前区'); }});
+});
+$('btnDup').addEventListener('click', () => {
+  if (!cur) return;
+  const src = JSON.parse(JSON.stringify(cur));
+  curId = null;
+  cur = { id:'', name: (src.name || '新区') + ' 副本', note: src.note || '', prices: src.prices,
+          custom: src.custom || [], grades: src.grades, books: src.books,
+          bookSlots: JSON.parse(JSON.stringify(src.bookSlots || {})), irons: src.irons,
+          fruit: src.fruit, claimCost: src.claimCost };
+  renderList(); renderEditor(); $('zName').focus();
+  toast('已复制为新的一份，改个名字再保存');
+});
+$('btnReset').addEventListener('click', () => {
+  if (!cur) return;
+  cur.prices = Object.assign({}, DEF.prices);
+  cur.grades = Object.assign({}, DEF.grades);
+  cur.books = Object.assign({}, DEF.books);
+  cur.bookSlots = JSON.parse(JSON.stringify(DEF.bookSlots || {}));
+  cur.irons = Object.assign({}, DEF.irons);
+  cur.fruit = DEF.fruit;
+  cur.claimCost = DEF.claimCost;
+  cur.custom = [];
+  let keep = tabIdx; renderEditor(); switchTab(keep); markChanged();
+  toast('已恢复为默认价（自动保存）');
+});
+$('btnDel').addEventListener('click', () => {
+  if (!curId) return;
+  const nm = cur.name;
+  if (!confirm('删除区「' + nm + '」？该区物价会一起删掉（历史战绩不受影响）。')) return;
+  fetch('/api/servers/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: curId})})
+    .then(r => r.json()).then(d => {
+      if (!d || !d.ok){ toast('删除失败'); return; }
+      SRV = d.servers; activeId = d.activeId; curId = null; cur = null;
+      renderList();
+      if (SRV.length) selectZone(SRV.some(s => s.id === activeId) ? activeId : SRV[0].id, true);
+      else renderEditor();
+      toast('已删除：' + nm);
+    });
+});
+
+window.addEventListener('beforeunload', () => { if (saveTimer){ clearTimeout(saveTimer); doSave(true); } });
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's'){ ev.preventDefault(); clearTimeout(saveTimer); doSave(); toast('已保存'); }
+});
+
+loadAll();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !saving && !saveTimer) loadAll(curId); });
+</script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>梦幻西游 · 工具助手</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111c2e'/%3E%3Ctext x='32' y='44' font-size='32' text-anchor='middle' fill='%23ffcc55'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#0d1420; --bg2:#121c2c; --panel:#172234; --panel2:#1e2b40;
+    --line:#2a3a54; --txt:#e8eef8; --dim:#8fa3bd; --gold:#ffcc55;
+    --green:#4fd18b; --red:#ff6b6b; --blue:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:radial-gradient(1200px 600px at 60% -10%,#1b2b44 0%,var(--bg) 60%);
+    color:var(--txt);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:14px}
+  a{color:inherit;text-decoration:none}
+
+  /* 左导航 + 右内容：整页不滚动，内容区自己滚 */
+  .app{display:flex;height:100vh;overflow:hidden}
+
+  .side{width:232px;flex:0 0 232px;display:flex;flex-direction:column;min-height:0;
+    background:linear-gradient(180deg,#16223a 0%,#121c2c 100%);border-right:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:9px;padding:16px 16px 12px;flex:0 0 auto}
+  .brand .ico{width:34px;height:34px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:19px;
+    background:radial-gradient(circle at 30% 25%,#2c415f,#1a2739);border:1px solid var(--line);border-radius:10px}
+  .brand b{font-size:15px;letter-spacing:.6px;display:block;line-height:1.25}
+  .brand span{font-size:11px;color:var(--dim)}
+
+  .nav{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 10px 10px}
+  .nav::-webkit-scrollbar{width:8px}
+  .nav::-webkit-scrollbar-thumb{background:transparent;border-radius:8px}
+  .nav:hover::-webkit-scrollbar-thumb{background:#2f4463}
+  .navhd{font-size:11px;color:#6f83a0;letter-spacing:1px;padding:10px 8px 6px}
+  .navitem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:#cfdcee;
+    font-size:13.5px;border:1px solid transparent;transition:background .12s,border-color .12s,color .12s;margin-bottom:2px}
+  .navitem:hover{background:#1b2941;border-color:#2c4463;color:#fff}
+  .navitem .ni{font-size:17px;width:22px;text-align:center;flex:0 0 auto}
+  .navitem .nt{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .navitem .badge{font-size:10px;color:#0d1420;background:var(--gold);border-radius:999px;padding:1px 6px;font-weight:700;flex:0 0 auto}
+  .navitem .badge.soon{background:#25324a;color:#8ba0bb;font-weight:400}
+  .navitem.soon{color:#7d8fa8;pointer-events:none;opacity:.72}
+  .navitem.active{background:linear-gradient(90deg,#23436e,#1b2f4b);border-color:#3c70ae;color:#fff}
+
+  .sidefoot{flex:0 0 auto;padding:10px 14px 12px;border-top:1px solid var(--line);font-size:11.5px;color:#6f83a0;line-height:1.7}
+  .sidefoot .chip{display:flex;align-items:center;gap:6px;justify-content:space-between}
+  .sidefoot b{color:var(--gold);font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .content{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;padding:22px 26px 28px}
+  .content::-webkit-scrollbar{width:9px}
+  .content::-webkit-scrollbar-thumb{background:transparent;border-radius:9px}
+  .content:hover::-webkit-scrollbar-thumb{background:#2f4463}
+
+  header{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+  h1{font-size:24px;margin:0;letter-spacing:1.2px}
+  h1 small{font-size:12.5px;color:var(--dim);font-weight:400;margin-left:10px;letter-spacing:0}
+  .hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim)}
+  .chip2{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:999px;padding:4px 12px;color:var(--txt)}
+  .chip2 b{color:var(--gold)}
+  .sub{color:var(--dim);font-size:12.5px;margin:2px 0 18px}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:20px}
+  .kpi{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);
+    border-radius:12px;padding:11px 15px}
+  .kpi .k{font-size:12px;color:var(--dim)}
+  .kpi .v{font-size:22px;font-weight:700;margin-top:2px}
+  .kpi .v.gold{color:var(--gold)} .kpi .v.green{color:var(--green)}
+  .kpi .s{font-size:11.5px;color:var(--dim);margin-top:1px}
+
+  .sec-title{font-size:14.5px;color:#c9d7e8;font-weight:700;letter-spacing:.5px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  .sec-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+
+  .rows{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+  .row2{display:flex;align-items:center;gap:14px;background:linear-gradient(100deg,var(--panel) 0%,var(--bg2) 100%);
+    border:1px solid var(--line);border-radius:12px;padding:12px 16px;transition:border-color .15s,transform .15s}
+  .row2:hover{border-color:#3f628f;transform:translateX(3px)}
+  .row2 .ico{width:42px;height:42px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:22px;
+    background:radial-gradient(circle at 30% 25%,#2c415f,#1a2739);border:1px solid var(--line);border-radius:11px}
+  .row2 .txt{flex:1 1 auto;min-width:0}
+  .row2 .txt b{font-size:15px;display:flex;align-items:center;gap:8px}
+  .row2 .txt b em{font-size:10.5px;font-style:normal;font-weight:400;color:var(--gold);border:1px solid #6d5a24;
+    background:#2b2410;border-radius:999px;padding:1px 7px}
+  .row2 .txt p{margin:3px 0 0;font-size:12.5px;color:var(--dim);line-height:1.6;overflow:hidden;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .row2 .go{flex:0 0 auto;font-size:13px;font-weight:600;color:#cfe4ff;background:linear-gradient(180deg,#2f5d97,#234a7c);
+    border:1px solid #3c70ae;border-radius:9px;padding:7px 15px}
+  .row2:hover .go{background:linear-gradient(180deg,#376cb0,#28538a)}
+
+  footer{margin-top:6px;color:var(--dim);font-size:12px;opacity:.8}
+
+  @media (max-width:900px){
+    .app{flex-direction:column}
+    .side{width:100%;flex:0 0 auto;border-right:none;border-bottom:1px solid var(--line)}
+    .nav{display:flex;flex-wrap:wrap;gap:4px;overflow:visible;padding:4px 8px 8px}
+    .navhd{display:none}
+    .sidefoot{display:none}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 左侧导航菜单 -->
+  <aside class="side">
+    <div class="brand">
+      <div class="ico">🎮</div>
+      <div><b>梦幻西游 · 工具助手</b><span>本地工具集 · 打开即用</span></div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <div class="navhd">工具</div>
+      <a class="navitem" href="/paohuan"><span class="ni">🐾</span><span class="nt">跑宝宝环助手</span></a>
+      <a class="navitem" href="/prices"><span class="ni">💰</span><span class="nt">区物价维护</span></a>
+      <div class="navhd">更多</div>
+      <span class="navitem soon"><span class="ni">🧪</span><span class="nt">更多工具</span><span class="badge soon">待补</span></span>
+    </nav>
+
+    <div class="sidefoot">
+      <div class="chip"><span>当前区</span><b id="chipZone">—</b></div>
+      <div class="chip"><span>版本</span><b id="chipVer" style="color:#9fb3cc">v—</b></div>
+    </div>
+  </aside>
+
+  <!-- 右侧内容 -->
+  <main class="content">
+    <header>
+      <h1>🎮 梦幻西游 · 工具助手<small>本地工具集 · 打开即用</small></h1>
+      <div class="hdr-right">
+        <span class="chip2" id="chipZone2">当前区：<b>—</b></span>
+        <span class="chip2" id="chipVer2">v—</span>
+      </div>
+    </header>
+    <div class="sub">全部为本机运行的小工具，数据保存在本机 <code>D:\dev\code\mhxy-tools\data</code>，不联网。</div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">本轮进度（跑宝宝环）</div><div class="v gold" id="kRing">—</div><div class="s" id="kRingSub">环 / 100</div></div>
+      <div class="kpi"><div class="k">本轮积分</div><div class="v green" id="kScore">—</div><div class="s" id="kScoreSub">积分 / 预计书铁</div></div>
+      <div class="kpi"><div class="k">历史战绩</div><div class="v" id="kRounds">—</div><div class="s">已保存轮数</div></div>
+      <div class="kpi"><div class="k">区物价</div><div class="v" id="kZones">—</div><div class="s" id="kZonesSub">已维护的区</div></div>
+    </div>
+
+    <div class="sec-title">🧰 工具列表</div>
+    <div class="rows">
+
+      <a class="row2" href="/paohuan">
+        <div class="ico">🐾</div>
+        <div class="txt">
+          <b>跑宝宝环助手 <em>已上线</em></b>
+          <p>召唤兽修炼任务（宝宝环）：上交物品分类计数、当前积分、书铁 / 额外奖励实时预测、遇变异宝宝的取舍决策、各等级概率、盈亏统计与图表、历史战绩。</p>
+        </div>
+        <span class="go">打开工具 →</span>
+      </a>
+
+      <a class="row2" href="/prices">
+        <div class="ico">💰</div>
+        <div class="txt">
+          <b>区物价维护 <em>新增</em></b>
+          <p>按「区」逐物品维护行情：60/70/80 装备按部位、武器按类型、三药/烹饪逐种、花卉与乐器、书铁估价与修炼果价。跑宝宝环里选好区一键套用。</p>
+        </div>
+        <span class="go">打开工具 →</span>
+      </a>
+
+    </div>
+
+    <footer>梦幻西游 · 工具助手 · 本机服务 127.0.0.1:7810</footer>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+fetch('/api/health', {cache:'no-store'}).then(r => r.json()).then(d => {
+  if (d && d.version){ $('chipVer').textContent = 'v' + d.version; $('chipVer2').textContent = 'v' + d.version; }
+}).catch(() => {});
+
+function loadServers(){
+  return fetch('/api/servers', {cache:'no-store'}).then(r => r.json()).then(d => {
+    const list = (d && d.servers) || [];
+    const act = list.find(s => s.id === d.activeId);
+    const nm = act ? esc(act.name) : '未设置';
+    $('chipZone').innerHTML = nm;
+    $('chipZone2').innerHTML = '当前区：<b>' + nm + '</b>';
+    $('kZones').textContent = list.length ? (list.length + ' 个') : '—';
+    $('kZonesSub').textContent = act ? ('当前：' + act.name) : '还没有维护区物价';
+  }).catch(() => {});
+}
+function loadState(){
+  return fetch('/api/state', {cache:'no-store'}).then(r => r.json()).then(d => {
+    const s = (d && d.state) || {};
+    const ev = Array.isArray(s.events) ? s.events : [];
+    const ring = ev.filter(e => e && e.ring).length;
+    const score = ev.reduce((a, e) => a + (Number(e && e.pts) || 0), 0);
+    const lvl = Number(s.level) || 175;
+    $('kRing').textContent = ring;
+    $('kRingSub').textContent = '环 / 100' + (ring >= 100 ? ' · 已满' : '');
+    $('kScore').textContent = score;
+    const g = Math.floor(lvl / 3 + score - 130);
+    const grade = g < 80 ? 80 : Math.floor(g / 10) * 10;
+    $('kScoreSub').textContent = score ? ('预计 ' + grade + ' 级书/铁') : '暂无积分';
+  }).catch(() => {});
+}
+function loadRounds(){
+  return fetch('/api/rounds', {cache:'no-store'}).then(r => r.json()).then(d => {
+    $('kRounds').textContent = (d && d.total != null) ? d.total : 0;
+  }).catch(() => {});
+}
+loadServers(); loadState(); loadRounds();
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ loadServers(); loadState(); loadRounds(); } });
+</script>
+</body>
+</html>

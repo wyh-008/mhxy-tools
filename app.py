@@ -1,0 +1,674 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""梦幻西游 · 跑宝宝环助手 —— 独立本地应用（零第三方依赖，Python 3.8+ 标准库）。
+
+启动：
+    python app.py                # http://127.0.0.1:7810
+    python app.py --port 7811
+    python app.py --open         # 启动后自动打开浏览器
+
+接口：
+    GET  /                 -> web/index.html（单文件前端，含计数器面板/积分/奖励预测）
+    GET  /api/health       -> {"ok":true,...}
+    GET  /api/state        -> 读取 data/state.json（本轮计数与历史，跨浏览器/跨次保留）
+    POST /api/state        -> 覆盖保存 data/state.json
+    POST /api/reset        -> 清空（可选 scope: state|all）
+    GET  /api/rounds       -> 读取 data/rounds.json（已保存的历史战绩，跑完 100 环点「保存本轮」归档）
+    POST /api/rounds       -> 追加保存一条战绩 {"round": {...}}（服务端分配 id 与保存时间）
+    POST /api/rounds/delete-> 删除一条战绩 {"id": "..."}
+    GET  /api/rounds.csv   -> 导出全部战绩为 CSV（Excel 可直接打开）
+"""
+
+import argparse
+import csv
+import io
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.request
+import uuid
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = os.path.join(HERE, "web")
+DATA_DIR = os.path.join(HERE, "data")
+STATE_FILE = os.path.join(DATA_DIR, "state.json")
+ROUNDS_FILE = os.path.join(DATA_DIR, "rounds.json")
+SERVERS_FILE = os.path.join(DATA_DIR, "servers.json")
+
+APP_NAME = "梦幻西游·工具助手"
+APP_ID = "mhxy-tools"
+APP_VERSION = "2.7.0"
+DEFAULT_PORT = 7810
+
+_wlock = threading.Lock()
+
+
+def load_state():
+    """读取本轮存档。`rev` 是乐观并发版本号（每写一次 +1）：页面带着自己那份 rev 提交，
+    比服务器旧就拒收 —— 防止"旧标签页把新数据覆盖回去"（曾出现：另一个标签页还在显示上一轮）。"""
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {"rev": 0}
+    if not isinstance(d, dict):
+        return {"rev": 0}
+    try:
+        d["rev"] = int(d.get("rev") or 0)
+    except Exception:
+        d["rev"] = 0
+    return d
+
+
+def _write_state(d):
+    """真正落盘（调用方自己持有 _wlock）。"""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, STATE_FILE)
+
+
+def save_state(d):
+    with _wlock:
+        _write_state(d)
+
+
+def load_rounds():
+    """已保存的历史战绩（按保存时间倒序，最新在前）。"""
+    try:
+        with open(ROUNDS_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            d = d.get("rounds")
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def save_rounds(lst):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = ROUNDS_FILE + ".tmp"
+    with _wlock:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"rounds": lst}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, ROUNDS_FILE)
+
+
+# ---------- 区物价（data/servers.json）----------
+# {"activeId": "<id>", "servers": [{"id","name","note","prices":{物品id:单价},"grades":{书铁等级:估价},"fruit":修炼果单价,"updatedAt":ms}]}
+# ---------- 物品目录（按「物品」而不是按「类别」记价）----------
+# 来源：官方游戏资料页
+#   防具部位/名称 http://xyq.163.com/introduce/dj005.html (+ dj005_2~5)
+#   武器类型/名称 http://xyq.163.com/introduce/dj004.html (+ dj004_2~19)
+#   三级药       http://xyq.163.com/dj002_3.html
+#   烹饪         http://xyq.163.com/jn003.html
+# 每个物品都带 cat = 跑宝宝环里对应的计分「类别」(17 类)，区物价里逐物品填价，
+# 套用到宝宝环时该类别单价 = 该类别下「非 0 物品」的平均价。
+
+# (cat, 分组名, 默认单价)
+_EQ_SLOTS = [  # 60/70/80 防具五部位（男/女名来自官方 dj005 系列）
+    ("hd", "头盔", "水晶帽 / 玉女发冠", "乾坤帽 / 魔女发冠", "黑魔冠 / 七彩花环"),
+    ("ar", "铠甲", "夜魔披风 / 霓裳羽衣", "龙骨甲 / 流云素裙", "死亡斗篷 / 七宝天衣"),
+    ("bl", "腰带", "攫魂铃 / 双魂引", "兽王腰带 / 百窜云", "八卦锻带 / 圣王坠"),
+    ("bt", "靴子", "追星踏月", "九州履", "万里追云履"),
+    ("nk", "饰品(项链)", "风月宝链 / 八卦坠", "碧水青龙 / 鬼牙攫魂", "万里卷云 / 疾风之铃"),
+]
+_EQ_DEF = {  # 默认单价（头盔/铠甲/腰带/靴子/饰品）
+    60: (18, 20, 25, 25, 28),
+    70: (8, 8, 11, 11, 12),
+    80: (45, 45, 60, 60, 60),
+}
+_WEAPONS = [  # (类型, 60级名, 70级名, 80级名)
+    ("枪矛", "玄铁矛", "金蛇信", "丈八点钢矛"),
+    ("斧钺", "乌金鬼头镰", "狂魔镰", "恶龙之齿"),
+    ("剑", "游龙剑", "北斗七星剑", "碧玉剑"),
+    ("双短剑", "赤焰双剑", "墨玉双剑", "梅花双剑"),
+    ("飘带", "七彩罗刹", "缚神绫", "九天仙绫"),
+    ("爪刺", "青刚刺", "华光刺", "龙鳞刺"),
+    ("扇", "神火扇", "阴风扇", "风云雷电"),
+    ("魔棒", "满天星", "水晶棒", "日月光华"),
+    ("锤", "震天锤", "巨灵神锤", "天崩地裂"),
+    ("鞭", "青藤柳叶鞭", "雷鸣嗜血鞭", "混元金钩"),
+    ("环圈", "蛇形月", "子母双月", "斜月狼牙"),
+    ("刀", "狼牙刀", "龙鳞宝刀", "黑炎魔刀"),
+    ("法杖", "腾云杖", "引魂杖", "碧玺杖"),
+    ("宝珠", "如意宝珠", "沧海明珠", "无量玉璧"),
+    ("弓弩", "连珠神弓", "游鱼戏珠", "灵犀望月"),
+    ("伞", "孔雀羽", "金刚伞", "落梅伞"),
+    ("灯笼", "玲珑盏", "玉兔盏", "冰心盏"),
+    ("巨剑", "惊涛雪", "醉浮生", "沉戟天戉"),
+    ("双巨斧", "飞头蛮(乾坤)", "竹叶青(乾坤)", "鲛煞(乾坤)"),
+]
+_W_DEF = {60: 22.5, 70: 10, 80: 55}
+# 90~150 级装备/武器（打造产出）：只有「书铁」是官方命名，装备本身没有固定名 → 按「等级+部位/类型」记价
+ALL_GEAR_LEVELS = (90, 100, 110, 120, 130, 140, 150)
+# 90~150 级用的简称（「130级枪」「130级腰带」「130级项链」这种叫法，跟游戏里玩家日常叫法一致）
+_HI_SLOTS = [("hd", "头盔"), ("ar", "铠甲"), ("bl", "腰带"), ("bt", "靴子"), ("nk", "项链")]
+_HI_WEAPONS = ["枪", "斧", "剑", "双短剑", "飘带", "爪", "扇", "魔棒", "锤", "鞭",
+               "环圈", "刀", "法杖", "宝珠", "弓弩", "伞", "灯笼", "巨剑", "双巨斧"]
+_SANYAO = ["金创药", "金香玉", "小还丹", "千年保心丹", "风水混元丹", "定神香",
+           "蛇蝎美人", "九转回魂丹", "佛光舍利子", "十香返生丸", "红雪散", "五龙丹"]
+_PENGREN = ["包子", "佛跳墙", "烤鸭", "珍露酒", "女儿红", "虎骨酒", "豆斋果", "臭豆腐",
+            "烤肉", "桂花丸", "翡翠豆腐", "长寿面", "梅花酒", "百味酒", "蛇胆酒", "醉生梦死"]
+# 花卉 6 种 / 乐器 8 种（跑环会要；官方站点无整页清单，来源：玩家整理＋长安杂货店/乐器店在售）
+_HUAHUI = ["玫瑰花", "百合花", "牡丹", "康乃馨", "桃花", "兰花"]
+_YUEQI = ["琵琶", "笛子", "唢呐", "竖琴", "编钟", "萧", "钹", "木鱼"]
+
+
+def _build_catalog():
+    cat = []
+    for lv in (60, 70, 80):
+        for i, (code, slot, n60, n70, n80) in enumerate(_EQ_SLOTS):
+            nm = {60: n60, 70: n70, 80: n80}[lv]
+            cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
+                        "g": "%d级装备（防具·按部位）" % lv, "cat": "eq%da" % lv,
+                        "note": nm, "def": _EQ_DEF[lv][i]})
+    for lv in (60, 70, 80):
+        for j, t in enumerate(_WEAPONS):
+            code, nm = t[0], (t[1] if lv == 60 else t[2] if lv == 70 else t[3])
+            cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
+                        "g": "%d级武器（按类型）" % lv, "cat": "eq%dw" % lv,
+                        "note": nm or "", "def": _W_DEF[lv]})
+    # 所有等级的装备（90~150 级：打造产出，无官方固定名，按「等级+部位/类型」记价）。
+    # 这几级不在宝宝环的计分 17 类里 → cat 留空，不参与「类别均价」折算（不影响宝宝环的价格）。
+    for lv in ALL_GEAR_LEVELS:
+        for i, (code, slot) in enumerate(_HI_SLOTS):
+            cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
+                        "g": "%d级防具（按部位）" % lv, "cat": "",
+                        "note": "", "def": 0})
+        for j, code in enumerate(_HI_WEAPONS):
+            cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
+                        "g": "%d级武器（按类型）" % lv, "cat": "",
+                        "note": "", "def": 0})
+    for i, nm in enumerate(_SANYAO):
+        cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "note": "", "def": 1.5})
+    for i, nm in enumerate(_PENGREN):
+        cat.append({"id": "pr_%d" % i, "name": nm, "g": "烹饪", "cat": "pengren", "note": "", "def": 1})
+    for i, nm in enumerate(_HUAHUI):
+        cat.append({"id": "hh_%d" % i, "name": nm, "g": "花卉（6 种）", "cat": "hua", "note": "", "def": 2})
+    for i, nm in enumerate(_YUEQI):
+        cat.append({"id": "yq_%d" % i, "name": nm, "g": "乐器（8 种）", "cat": "yueqi", "note": "", "def": 2})
+    cat.append({"id": "jy1", "name": "一级家具", "g": "家具 / 其他", "cat": "jy1", "note": "按需增删", "def": 2})
+    cat.append({"id": "jy2", "name": "二级家具", "g": "家具 / 其他", "cat": "jy2", "note": "按需增删", "def": 3})
+    cat.append({"id": "zhaoren", "name": "找人", "g": "家具 / 其他", "cat": "zhaoren", "note": "无花费", "def": 0})
+    cat.append({"id": "bysp", "name": "变异宝宝·垃圾", "g": "召唤兽 / 其他", "cat": "bysp", "note": "", "def": 155})
+    cat.append({"id": "bysz", "name": "变异宝宝·指定", "g": "召唤兽 / 其他", "cat": "bysz", "note": "", "def": 0})
+    cat.append({"id": "ptbb", "name": "普通宝宝·指定", "g": "召唤兽 / 其他", "cat": "ptbb", "note": "交错要扣分", "def": 0})
+    cat.append({"id": "giveup", "name": "放弃 / 不交", "g": "召唤兽 / 其他", "cat": "giveup", "note": "", "def": 0})
+    return cat
+
+
+CATALOG = _build_catalog()
+CATALOG_BY_ID = {c["id"]: c for c in CATALOG}
+DEFAULT_PRICES = {c["id"]: c["def"] for c in CATALOG}
+# 老版区物价是按 17 个类别存的（eq60a/eq60w/...）→ 迁移到细项
+LEGACY_PRICES = {"eq60a": "eq60a", "eq60w": "eq60w", "eq70a": "eq70a", "eq70w": "eq70w",
+                 "eq80a": "eq80a", "eq80w": "eq80w", "jy1": "jy1", "jy2": "jy2",
+                 "zhaoren": "zhaoren", "bysp": "bysp", "bysz": "bysz", "pengren": "pengren",
+                 "sanyao": "sanyao", "yueqi": "yueqi", "hua": "hua", "ptbb": "ptbb",
+                 "giveup": "giveup"}
+
+
+def cat_prices(prices, extra=None):
+    """把细项价格折算成 17 个计分类别的单价（该类非 0 物品的均价），给宝宝环用。"""
+    acc = {}
+    for c in list(CATALOG) + list(extra or []):
+        v = prices.get(c.get("id"))
+        try:
+            v = float(v)
+        except Exception:
+            continue
+        if v <= 0:
+            continue
+        a = acc.setdefault(c.get("cat") or "", [0.0, 0])
+        a[0] += v
+        a[1] += 1
+    out = {}
+    for k, (s, n) in acc.items():
+        if k:
+            out[k] = round(s / n, 2)
+    return out
+
+
+def norm_custom(lst):
+    """区里自己加的物品（花卉/乐器/家具等官方没给清单的，可自行增删）。"""
+    out = []
+    for x in (lst if isinstance(lst, list) else []):
+        if not isinstance(x, dict):
+            continue
+        i = str(x.get("id") or "").strip()[:32]
+        nm = str(x.get("name") or "").strip()[:24]
+        if not i or not nm:
+            continue
+        out.append({"id": i, "name": nm, "g": str(x.get("g") or "自定义")[:24],
+                    "cat": str(x.get("cat") or "")[:16], "note": str(x.get("note") or "")[:40]})
+    return out[:80]
+DEFAULT_GRADES = {"80": 3, "90": 8, "100": 20, "110": 45, "120": 90, "130": 200, "140": 500, "150": 1500}
+# 书 / 铁 分开记价（同一等级的书和铁行情不同）；旧数据只有一份「估价」→ 书、铁都先填那个值，用户再分开改
+DEFAULT_BOOKS = dict(DEFAULT_GRADES)
+DEFAULT_IRONS = dict(DEFAULT_GRADES)
+# 制造指南书再按「部位」分开记价（项链/腰带/头盔/铠甲/靴子/武器 各一个价）；百炼精铁不分部位。
+# 玩家的交易口径：130项链书、130腰带书、130武器书… 价格差异很大。
+BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("ar", "铠甲"), ("bt", "靴子"), ("wp", "武器")]
+DEFAULT_BOOK_SLOTS = {k: {c: DEFAULT_BOOKS[k] for c, _ in BOOK_SLOTS} for k in DEFAULT_BOOKS}
+DEFAULT_FRUIT = 100
+DEFAULT_CLAIM = 10   # 领取宝宝环任务的固定花费（万）：50 体力 + 10 万两
+
+
+def _num_map(src, defaults):
+    out = {}
+    src = src if isinstance(src, dict) else {}
+    for k, dv in defaults.items():
+        try:
+            v = float(src.get(k, dv))
+        except Exception:
+            v = dv
+        if v < 0 or v != v:
+            v = dv
+        out[k] = int(v) if float(v).is_integer() else v
+    return out
+
+
+def norm_server(d, sid=None):
+    """把一条区物价数据结构化/补齐默认值。老版（按 17 类别存价的）自动迁移到细项。"""
+    d = d if isinstance(d, dict) else {}
+    name = str(d.get("name") or "").strip()[:40]
+    src = d.get("prices") if isinstance(d.get("prices"), dict) else {}
+    legacy = {k: v for k, v in src.items() if k in LEGACY_PRICES and k not in CATALOG_BY_ID}
+    prices = _num_map(src, DEFAULT_PRICES)
+    if legacy:
+        # 老数据只有类别价：把该类的所有细项都填成那个价（用户之后可再逐项改）
+        for c in CATALOG:
+            if c["cat"] in legacy:
+                try:
+                    v = float(legacy[c["cat"]])
+                except Exception:
+                    continue
+                if v >= 0:
+                    prices[c["id"]] = int(v) if float(v).is_integer() else v
+    # 书：先取旧的「按等级一份价」当兜底（没有 bookSlots 的旧数据 → 6 个部位都铺成那个价）
+    books_lv = _num_map(d.get("books") if isinstance(d.get("books"), dict) else d.get("grades"),
+                        DEFAULT_BOOKS)
+    bslots_src = d.get("bookSlots") if isinstance(d.get("bookSlots"), dict) else {}
+    bookSlots = {}
+    for k in DEFAULT_BOOK_SLOTS:
+        inner = bslots_src.get(k)
+        bookSlots[k] = _num_map(inner if isinstance(inner, dict) else {},
+                                {c: books_lv[k] for c, _ in BOOK_SLOTS})
+    irons = _num_map(d.get("irons") if isinstance(d.get("irons"), dict) else d.get("grades"),
+                     DEFAULT_IRONS)
+    # 书的等级均价 = 该等级 6 个部位里非 0 值的均值（派生值，盈亏统计用）
+    books = {}
+    for k, m in bookSlots.items():
+        vals = [float(v) for v in m.values() if float(v) > 0]
+        a = (sum(vals) / len(vals)) if vals else 0
+        books[k] = int(a) if float(a).is_integer() else round(a, 2)
+    grades = {k: (int((books[k] + irons[k]) / 2) if float((books[k] + irons[k]) / 2).is_integer()
+                  else round((books[k] + irons[k]) / 2, 2)) for k in books}
+    return {
+        "id": str(d.get("id") or sid or uuid.uuid4().hex[:10]),
+        "name": name or "未命名区",
+        "note": str(d.get("note") or "").strip()[:200],
+        "prices": prices,
+        "custom": norm_custom(d.get("custom")),
+        "books": books,
+        "bookSlots": bookSlots,   # {等级: {nk/bl/hd/ar/bt/wp: 单价}} 制造指南书按部位分开记价
+        "irons": irons,
+        "grades": grades,   # 兼容：各等级书/铁的平均估价（盈亏统计的「收入估值」用）
+        "fruit": _num_map({"v": d.get("fruit", DEFAULT_FRUIT)}, {"v": DEFAULT_FRUIT})["v"],
+        "claimCost": _num_map({"v": d.get("claimCost", DEFAULT_CLAIM)}, {"v": DEFAULT_CLAIM})["v"],
+        "updatedAt": int(d.get("updatedAt") or time.time() * 1000),
+    }
+
+
+def load_servers():
+    try:
+        with open(SERVERS_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    lst = d.get("servers")
+    lst = lst if isinstance(lst, list) else []
+    out = [norm_server(x) for x in lst if isinstance(x, dict)]
+    active = str(d.get("activeId") or "")
+    if active and not any(s["id"] == active for s in out):
+        active = ""
+    return {"activeId": active, "servers": out}
+
+
+def save_servers(d):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = SERVERS_FILE + ".tmp"
+    with _wlock:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, SERVERS_FILE)
+
+
+# 物品 id → 中文名（用于 CSV 明细列）
+ITEM_NAMES = [
+    ("eq60a", "60级装备"), ("eq60w", "60级武器"), ("eq70a", "70级装备"), ("eq70w", "70级武器"),
+    ("eq80a", "80级装备"), ("eq80w", "80级武器"), ("jy1", "一级家具"), ("jy2", "二级家具"),
+    ("zhaoren", "找人"), ("bysp", "变异宝宝·垃圾"), ("bysz", "变异宝宝·指定"),
+    ("pengren", "烹饪"), ("sanyao", "三药"), ("yueqi", "乐器"), ("hua", "花"),
+    ("ptbb", "普通宝宝·指定"), ("giveup", "放弃 / 不交"), ("quality", "品质不足扣分"),
+]
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MhxyTools/" + APP_VERSION
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # 精简日志
+        sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+
+    # ---------- 基础 ----------
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if not isinstance(body, (bytes, bytearray)):
+            body = str(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
+
+    def _json(self, obj, code=200):
+        self._send(code, json.dumps(obj, ensure_ascii=False))
+
+    def _body(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return {}
+        raw = self.rfile.read(n)
+        try:
+            d = json.loads(raw.decode("utf-8", "ignore"))
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    # ---------- 路由 ----------
+    def _page(self, fname, fallback="index.html"):
+        p = os.path.join(WEB_DIR, fname)
+        if not os.path.isfile(p):
+            p = os.path.join(WEB_DIR, fallback)
+        if not os.path.isfile(p):
+            return self._send(500, "缺少 web/%s" % fname, "text/plain; charset=utf-8")
+        with open(p, "rb") as f:
+            return self._send(200, f.read(), "text/html; charset=utf-8")
+
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        # /         -> 首页（梦幻西游工具助手：工具列表）
+        # /paohuan  -> 跑宝宝环助手（原 index.html）
+        # /prices   -> 区物价维护
+        if path in ("/", "/home", "/home.html"):
+            return self._page("home.html")
+        if path in ("/paohuan", "/paohuan.html", "/index.html"):
+            return self._page("index.html")
+        if path in ("/prices", "/prices.html"):
+            return self._page("prices.html")
+        if path == "/api/servers":
+            d = load_servers()
+            for s in d["servers"]:
+                s["catPrices"] = cat_prices(s.get("prices") or {}, s.get("custom") or [])
+            return self._json({"ok": True, "activeId": d["activeId"], "servers": d["servers"],
+                               "total": len(d["servers"]), "catalog": CATALOG,
+                               "bookSlotsMeta": [{"code": c, "label": l} for c, l in BOOK_SLOTS],
+                               "defaults": {"prices": DEFAULT_PRICES, "grades": DEFAULT_GRADES,
+                                            "books": DEFAULT_BOOKS, "bookSlots": DEFAULT_BOOK_SLOTS,
+                                            "irons": DEFAULT_IRONS,
+                                            "fruit": DEFAULT_FRUIT, "claimCost": DEFAULT_CLAIM}})
+        if path == "/api/health":
+            return self._json({"ok": True, "app": APP_ID, "name": APP_NAME,
+                               "version": APP_VERSION, "ts": int(time.time() * 1000)})
+        if path == "/api/state":
+            s = load_state()
+            return self._json({"ok": True, "state": s, "rev": int(s.get("rev") or 0)})
+        if path == "/api/rounds":
+            rs = load_rounds()
+            return self._json({"ok": True, "rounds": rs, "total": len(rs)})
+        if path == "/api/rounds.csv":
+            return self._export_csv(load_rounds())
+        if path == "/favicon.ico":
+            return self._send(204, b"", "image/x-icon")
+        return self._json({"ok": False, "message": "未知接口：" + path}, 404)
+
+    def _export_csv(self, rounds):
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\r\n")
+        w.writerow(["序号", "保存时间", "角色等级", "修炼类型", "环数", "积分", "成本(万)",
+                    "收入(万)", "盈亏(万)",
+                    "书铁等级", "书铁数量", "额外奖励(≥170)", "修炼点", "修炼果(修炼点兑换)", "修炼点收益(万)",
+                    "备注", "物品明细", "收益明细"])
+        for i, r in enumerate(rounds, 1):
+            cnt = r.get("counts") if isinstance(r.get("counts"), dict) else {}
+            detail = " ".join("%s×%d" % (nm, cnt[k]) for k, nm in ITEM_NAMES if cnt.get(k))
+            ts = r.get("savedAt") or r.get("t") or 0
+            try:
+                tstr = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts / 1000.0))
+            except Exception:
+                tstr = ""
+            rw = r.get("rewards") if isinstance(r.get("rewards"), list) else []
+            rw_txt = " ".join("%s×%s(单价%s)" % (x.get("name", ""), x.get("qty", 0), x.get("price", 0))
+                              for x in rw if isinstance(x, dict))
+            w.writerow([len(rounds) - i + 1, tstr, r.get("level", ""), r.get("type", ""),
+                        r.get("rings", ""), r.get("score", ""), r.get("cost", 0),
+                        r.get("income", 0), r.get("profit", 0),
+                        r.get("grade", ""), r.get("qty", ""),
+                        "是" if r.get("extra") else "否",
+                        r.get("xiuPoints", ""), r.get("xiuFruits", ""), r.get("xiuIncome", ""),
+                        r.get("note", ""), detail, rw_txt])
+        data = ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM 让 Excel 正确识别中文
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="mhxy-tools-rounds.csv"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except Exception:
+            pass
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        body = self._body()
+        if path == "/api/rounds":
+            r = body.get("round") if isinstance(body.get("round"), dict) else {}
+            if not r:
+                return self._json({"ok": False, "message": "缺少 round"}, 400)
+            now = int(time.time() * 1000)
+            rec = {
+                "id": uuid.uuid4().hex[:12],
+                "savedAt": now,
+                "level": int(r.get("level") or 175),
+                "type": r.get("type") or "",
+                "rings": int(r.get("rings") or 0),
+                "score": int(r.get("score") or 0),
+                "grade": int(r.get("grade") or 0),
+                "qty": int(r.get("qty") or 0),
+                "X": int(r.get("X") or 0),
+                "extra": bool(r.get("extra")),
+                "xiuPoints": int(r.get("xiuPoints") or 0),
+                "xiuFruits": int(r.get("xiuFruits") or 0),
+                "xiuIncome": float(r.get("xiuIncome") or 0),
+                "cost": float(r.get("cost") or 0),
+                "income": float(r.get("income") or 0),
+                "profit": float(r.get("profit") or 0),
+                "rewards": r.get("rewards") if isinstance(r.get("rewards"), list) else [],
+                "autoFilled": bool(r.get("autoFilled")),
+                "note": str(r.get("note") or "")[:120],
+                "counts": r.get("counts") if isinstance(r.get("counts"), dict) else {},
+            }
+            lst = load_rounds()
+            lst.insert(0, rec)          # 最新的一轮排最前
+            save_rounds(lst)
+            return self._json({"ok": True, "round": rec, "rounds": lst, "total": len(lst)})
+        if path == "/api/rounds/delete":
+            rid = str(body.get("id") or "")
+            lst = load_rounds()
+            new = [x for x in lst if str(x.get("id")) != rid]
+            if len(new) == len(lst):
+                return self._json({"ok": False, "message": "没有这条战绩：" + rid}, 404)
+            save_rounds(new)
+            return self._json({"ok": True, "rounds": new, "total": len(new)})
+        if path == "/api/servers/save":
+            srv = body.get("server") if isinstance(body.get("server"), dict) else body
+            name = str(srv.get("name") or "").strip()
+            if not name:
+                return self._json({"ok": False, "message": "区名不能为空"}, 400)
+            d = load_servers()
+            rec = norm_server(srv)
+            rec["updatedAt"] = int(time.time() * 1000)
+            idx = next((i for i, x in enumerate(d["servers"]) if x["id"] == rec["id"]), -1)
+            if idx >= 0:
+                d["servers"][idx] = rec
+            else:
+                d["servers"].insert(0, rec)
+                if not d.get("activeId"):
+                    d["activeId"] = rec["id"]
+            save_servers(d)
+            return self._json({"ok": True, "server": rec, "activeId": d["activeId"], "servers": d["servers"],
+                               "total": len(d["servers"])})
+        if path == "/api/servers/delete":
+            sid = str(body.get("id") or "")
+            d = load_servers()
+            new = [x for x in d["servers"] if x["id"] != sid]
+            if len(new) == len(d["servers"]):
+                return self._json({"ok": False, "message": "没有这个区：" + sid}, 404)
+            d["servers"] = new
+            if d.get("activeId") == sid:
+                d["activeId"] = new[0]["id"] if new else ""
+            save_servers(d)
+            return self._json({"ok": True, "activeId": d["activeId"], "servers": new, "total": len(new)})
+        if path == "/api/servers/active":
+            sid = str(body.get("id") or "")
+            d = load_servers()
+            if sid and not any(x["id"] == sid for x in d["servers"]):
+                return self._json({"ok": False, "message": "没有这个区：" + sid}, 404)
+            d["activeId"] = sid
+            save_servers(d)
+            return self._json({"ok": True, "activeId": sid, "servers": d["servers"]})
+        if path == "/api/state":
+            st = body.get("state") if isinstance(body.get("state"), dict) else body
+            st = dict(st) if isinstance(st, dict) else {}
+            try:
+                client_rev = int(body.get("rev"))
+            except Exception:
+                client_rev = None
+            with _wlock:
+                cur = load_state()
+                srv_rev = int(cur.get("rev") or 0)
+                # 不带 rev 的请求来自"改造前的旧页面"（还缓存着上一轮的旧数据）：
+                # 只要服务器已经有过一次带版本号的写入，就一律拒收 —— 否则旧标签页会把新一轮覆盖回去。
+                if client_rev is None:
+                    client_rev = 0 if srv_rev > 0 else srv_rev
+                if client_rev < srv_rev:
+                    # 页面拿的是旧版本（另一个标签页/设备已经改过）→ 拒收并把它最新的一份还回去
+                    return self._json({"ok": False, "stale": True, "rev": srv_rev, "state": cur})
+                st["rev"] = srv_rev + 1
+                _write_state(st)
+            return self._json({"ok": True, "saved": True, "rev": st["rev"]})
+        if path == "/api/reset":
+            scope = body.get("scope") or "state"
+            with _wlock:
+                srv_rev = int(load_state().get("rev") or 0)
+                new = body.get("state") if isinstance(body.get("state"), dict) else {}
+                new = dict(new) if scope != "all" else {}
+                new["rev"] = srv_rev + 1
+                _write_state(new)
+            return self._json({"ok": True, "scope": scope, "rev": new["rev"]})
+        return self._json({"ok": False, "message": "未知接口：" + path}, 404)
+
+
+def _already_running(host, port):
+    """该端口上是不是已经有一个「跑宝宝环助手」在跑（是 → 不要再起第二个实例）。"""
+    try:
+        with urllib.request.urlopen("http://%s:%d/api/health" % (host, port), timeout=1.5) as r:
+            body = r.read().decode("utf-8", "ignore")
+        return '"app"' in body and APP_ID in body
+    except Exception:
+        return False
+
+
+def pick_port(host, port):
+    for p in range(port, port + 20):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind((host, p))
+            return p
+        except OSError:
+            continue
+        finally:
+            s.close()
+    return port
+
+
+def _fix_std_streams():
+    """pythonw.exe 下 sys.stdout / sys.stderr 是 None，直接写会抛异常导致请求无响应。
+    这里把丢失的输出重定向到 logs/app.log（没有就丢弃）。"""
+    log_dir = os.path.join(HERE, "logs")
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            try:
+                os.makedirs(log_dir, exist_ok=True)
+                f = open(os.path.join(log_dir, "app.log"), "a", encoding="utf-8", buffering=1)
+                setattr(sys, name, f)
+            except Exception:
+                setattr(sys, name, open(os.devnull, "w"))
+
+
+def main():
+    _fix_std_streams()
+    ap = argparse.ArgumentParser(description=APP_NAME)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("MHXYTOOLS_PORT") or os.environ.get("PAOHUAN_PORT") or DEFAULT_PORT))
+    ap.add_argument("--open", action="store_true")
+    args = ap.parse_args()
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+    # 单实例：端口上已经有一个本工具在跑 → 直接退出（以前会另起一个 7811 的实例，
+    # 两个进程抢同一份 state.json，页面各看各的数据 =「不是最新的记录」）
+    if _already_running(args.host, args.port):
+        print("已在运行：http://%s:%d/ （不再重复启动）" % (args.host, args.port), flush=True)
+        return
+    port = pick_port(args.host, args.port)
+    httpd = ThreadingHTTPServer((args.host, port), Handler)
+    httpd.daemon_threads = True
+
+    url = "http://127.0.0.1:%d/" % port
+    print("=" * 56)
+    print(" %s  v%s" % (APP_NAME, APP_VERSION))
+    print(" 打开： %s" % url)
+    print(" 数据： %s" % STATE_FILE)
+    print(" 停止： Ctrl+C" % ())
+    print("=" * 56, flush=True)
+
+    if args.open:
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n再见。")
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()
+()

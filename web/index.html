@@ -1,0 +1,2387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>跑宝宝环助手 · 梦幻西游召唤兽修炼计数器</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111c2e'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23ffcc55'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#0d1420; --bg2:#121c2c; --panel:#172234; --panel2:#1e2b40;
+    --line:#2a3a54; --txt:#e8eef8; --dim:#8fa3bd; --gold:#ffcc55;
+    --green:#4fd18b; --red:#ff6b6b; --blue:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:radial-gradient(1200px 600px at 50% -10%,#1b2b44 0%,var(--bg) 60%);color:var(--txt);
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:14px}
+  a{color:var(--blue)}
+  /* 整页不上下滚动：三栏并排，各栏内部需要时才滚动 */
+  .wrap{max-width:1780px;margin:0 auto;padding:8px 12px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  h1{font-size:18px;margin:0;letter-spacing:1px}
+  h1 small{font-size:12px;color:var(--dim);font-weight:400;margin-left:8px}
+  .ctrl{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+  label{color:var(--dim);font-size:13px}
+  input,select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:7px 10px;font-size:14px;outline:none}
+  input:focus,select:focus{border-color:var(--blue)}
+  input[type=number]{width:86px}
+
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:6px}
+  .stat{background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);
+    border-radius:10px;padding:4px 10px;position:relative;overflow:hidden}
+  .stat .k{font-size:11.5px;color:var(--dim)}
+  .stat .v{font-size:19px;font-weight:700;margin-top:0;letter-spacing:.5px}
+  .stat .sub{font-size:11px;color:var(--dim);margin-top:0}
+  .stat.gold .v{color:var(--gold)} .stat.green .v{color:var(--green)} .stat.red .v{color:var(--red)}
+
+  /* 三栏并排：左=计分板(窄)  中=奖励预测 / 官方规则  右=BY宠决策 / 历史战绩
+     整页不上下滚动；某一栏内容过多时只在该栏内部滚动 */
+  /* grid-template-rows 必须显式 minmax(0,1fr)：默认 auto 行会按内容长高，
+     于是某栏内容一长就把整行撑出屏幕（被 .col 的 overflow:hidden 裁掉 → 看起来"显示不全"且没有滚动条） */
+  .main{flex:1 1 auto;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);
+    grid-template-columns:490px minmax(0,.85fr) minmax(0,1.15fr);gap:10px;align-items:stretch;overflow:hidden}
+  .col{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .col > .card{flex:1 1 auto;min-height:0;margin-top:0}
+  .col > .card{margin-top:0}
+  header,.stats,.banner{flex:0 0 auto}
+  @media (max-width:1400px){
+    .wrap{height:auto;overflow:visible;display:block}
+    .main{display:block}
+    .col{display:block;overflow:visible}
+    .col > * + *{margin-top:12px}
+  }
+  /* card 必须是 flex 纵向容器：里面的 .tabpane 用的是 flex:1 1 auto + min-height:0，
+     父级是 block 时这两条无效 → 面板高度=内容高度，超出卡片被裁剪（页面"显示不全"的根因） */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 10px;
+    display:flex;flex-direction:column;min-height:0}
+  .card > *{flex:0 0 auto}
+  .card h2{font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+  /* ===== 页签：每栏内部用页签分屏，全部装进一屏、不出现滚动条 ===== */
+  .tabs{display:flex;gap:4px;margin:0 0 4px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .tab{background:#16202f;border:1px solid var(--line);border-bottom:none;color:var(--dim);white-space:nowrap;
+    border-radius:7px 7px 0 0;padding:4px 9px;font-size:12.5px;cursor:pointer;line-height:1.35;position:relative;top:1px}
+  .tab:hover{color:var(--txt);background:#1c293c}
+  .tab.on{background:var(--panel2);color:var(--txt);border-color:var(--blue);font-weight:700}
+  .tab .tabn{font-size:11px;color:var(--dim);font-weight:400;margin-left:4px}
+  /* 右栏 5 个页签：略微收紧，保证一行排得下不换行 */
+  #tabs3{gap:3px}
+  #tabs3 .tab{padding:4px 7px;font-size:12px}
+  /* 奖励列表：条目多时自己内部滚动（整页仍不滚） */
+  #pane-rwlist > *{flex:0 0 auto}
+  #rwListBody{overflow-y:auto;overflow-x:hidden;min-height:0;flex:1 1 auto}
+  #rwListBody::-webkit-scrollbar{width:9px;height:9px}
+  #rwListBody::-webkit-scrollbar-track{background:transparent}
+  #rwListBody::-webkit-scrollbar-thumb{background-color:transparent;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+  #rwListBody:hover::-webkit-scrollbar-thumb{background-color:#3f5578}
+  #rwListBody::-webkit-scrollbar-thumb:hover{background-color:#5d7aa5}
+  #rwListBody::-webkit-scrollbar-corner{background:transparent}
+  .rwl-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 6px}
+  .rwl-kpi > div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px;min-width:0}
+  .rwl-kpi span{display:block;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rwl-kpi b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rwl-tb{width:100%;border-collapse:collapse;font-size:11.5px}
+  .rwl-tb th,.rwl-tb td{padding:4px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .rwl-tb th:first-child,.rwl-tb td:first-child{text-align:left;white-space:normal;word-break:break-all}
+  .rwl-tb th{color:var(--dim);font-weight:500;font-size:11px;position:sticky;top:0;background:var(--panel);z-index:1}
+  .rwl-tb td.nm{color:#dbe6f5;font-weight:600}
+  .rwl-tb td.amt{color:var(--gold);font-weight:700}
+  .rwl-tb tr.sum td{border-top:2px solid var(--line);border-bottom:none;font-weight:700;color:var(--txt);padding-top:5px}
+  .rwl-bar{display:inline-block;width:56px;height:7px;border-radius:4px;background:#1a2637;vertical-align:middle;margin-left:5px;overflow:hidden}
+  .rwl-bar > i{display:block;height:100%;background:linear-gradient(90deg,#2f6bb0,#5aa9ff)}
+  .rwl-note{font-size:11.5px;color:var(--dim);line-height:1.7;margin-top:6px}
+  /* 奖励列表子页签：全部 / 按天 / 按周 / 按月 / 按年 */
+  .subtabs{display:flex;gap:4px;margin:0 0 6px;flex:0 0 auto;flex-wrap:nowrap}
+  .subtab{background:#16202f;border:1px solid var(--line);color:var(--dim);border-radius:14px;
+    padding:2px 10px;font-size:11.5px;cursor:pointer;line-height:1.5;white-space:nowrap}
+  .subtab:hover{color:var(--txt);background:#1c293c}
+  .subtab.on{background:#1d3a5c;border-color:var(--blue);color:#cfe4ff;font-weight:700}
+  .rwl-tb th.rns,.rwl-tb td.rns{text-align:left;white-space:normal;color:#9fb8d6;font-size:11px;line-height:1.35;max-width:96px}
+  .rwl-tb th.rns{color:var(--dim)}
+  .rwl-grp{margin:0 0 9px}
+  .rwl-gh{display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 3px;padding:3px 6px;
+    background:#182335;border-left:3px solid var(--blue);border-radius:5px}
+  .rwl-gh b{color:#dbe6f5}
+  .rwl-gh .rns{color:#9fb8d6;font-size:11px}
+  .rwl-gh .gamt{margin-left:auto;color:var(--gold);font-weight:700;white-space:nowrap}
+  /* 盈亏收益汇总（奖励列表页签内） */
+  .rwl-pl{margin:0 0 6px;padding:6px 7px;background:#141d2b;border:1px solid var(--line);border-radius:8px}
+  .rwl-plh{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#dbe6f5;font-weight:700;margin:0 0 5px}
+  .rwl-plh i{font-style:normal;font-weight:400;color:var(--dim);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rwl-kpi.k4{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+  .rwl-kpi > div.win b{color:var(--green)}
+  .rwl-kpi > div.lose b{color:#ff6b6b}
+  .rwl-gpl{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#9fb8d6;margin:0 0 3px;padding:0 2px 2px 9px;
+    border-left:3px solid #2b3d57;white-space:nowrap;overflow:hidden}
+  .rwl-gpl b{color:#dbe6f5}
+  .rwl-gpl .win{color:var(--green)}
+  .rwl-gpl .lose{color:#ff6b6b}
+  .tabpane{display:none;flex:1 1 auto;min-height:0;overflow:hidden}
+  .tabpane.on{display:flex;flex-direction:column}
+  .card > .tabpane{flex:1 1 auto;min-height:0}   /* 覆盖 .card > * 的 flex:0 0 auto */
+  #gradeDist,#reqTable,#byBody,#plBody{overflow:auto;min-height:0}
+  /* 规则页签内容长：让它自己内部滚动（整页仍然不滚），并把行距压一点尽量一屏看完 */
+  #pane-rule{overflow-y:auto;overflow-x:hidden;padding-right:4px;scroll-behavior:smooth}
+  /* 关键：pane 是 flex 纵向容器，子元素默认 flex-shrink:1 会被压扁 → 内容溢出却被裁剪、且不产生滚动。
+     固定不收缩，超出部分交给 #pane-rule 自己滚 */
+  #pane-rule > *{flex:0 0 auto}
+  #pane-rule .rule{font-size:12.5px;line-height:1.68;margin-top:6px}
+  #pane-rule .rule table{font-size:12px;margin:6px 0}
+  #pane-rule .rule td,#pane-rule .rule th{padding:3px 7px}
+  /* ===== 滚动条：平时透明看不见，鼠标移到该区域上才显现（细的暗色圆角条） ===== */
+  #pane-rule::-webkit-scrollbar,#gradeDist::-webkit-scrollbar,#reqTable::-webkit-scrollbar,
+  #byBody::-webkit-scrollbar,#plBody::-webkit-scrollbar,#statBody::-webkit-scrollbar,
+  .mask::-webkit-scrollbar{width:9px;height:9px}
+  #pane-rule::-webkit-scrollbar-track,#gradeDist::-webkit-scrollbar-track,#reqTable::-webkit-scrollbar-track,
+  #byBody::-webkit-scrollbar-track,#plBody::-webkit-scrollbar-track,#statBody::-webkit-scrollbar-track,
+  .mask::-webkit-scrollbar-track{background:transparent}
+  #pane-rule::-webkit-scrollbar-thumb,#gradeDist::-webkit-scrollbar-thumb,#reqTable::-webkit-scrollbar-thumb,
+  #byBody::-webkit-scrollbar-thumb,#plBody::-webkit-scrollbar-thumb,#statBody::-webkit-scrollbar-thumb,
+  .mask::-webkit-scrollbar-thumb{background-color:transparent;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+  #pane-rule:hover::-webkit-scrollbar-thumb,#gradeDist:hover::-webkit-scrollbar-thumb,#reqTable:hover::-webkit-scrollbar-thumb,
+  #byBody:hover::-webkit-scrollbar-thumb,#plBody:hover::-webkit-scrollbar-thumb,#statBody:hover::-webkit-scrollbar-thumb,
+  .mask:hover::-webkit-scrollbar-thumb{background-color:#3f5578}
+  #pane-rule::-webkit-scrollbar-thumb:hover,#gradeDist::-webkit-scrollbar-thumb:hover,#reqTable::-webkit-scrollbar-thumb:hover,
+  #byBody::-webkit-scrollbar-thumb:hover,#plBody::-webkit-scrollbar-thumb:hover,#statBody::-webkit-scrollbar-thumb:hover,
+  .mask::-webkit-scrollbar-thumb:hover{background-color:#5d7aa5}
+  #pane-rule::-webkit-scrollbar-corner,#gradeDist::-webkit-scrollbar-corner,#reqTable::-webkit-scrollbar-corner,
+  #byBody::-webkit-scrollbar-corner,#plBody::-webkit-scrollbar-corner,#statBody::-webkit-scrollbar-corner,
+  .mask::-webkit-scrollbar-corner{background:transparent}
+  /* 规则页签滚动提示：还有内容没看完时贴在底部，滚到底自动消失 */
+  #ruleScrollHint{display:none;align-items:center;justify-content:center;gap:8px;position:sticky;bottom:0;
+    font-size:11px;color:#9fd0ff;padding:5px 0 2px;margin-top:2px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(23,34,52,0),rgba(23,34,52,.97) 55%)}
+  #ruleScrollHint.show{display:flex}
+  #ruleScrollHint .btn{pointer-events:auto;padding:1px 8px;font-size:11px}
+  .pager{display:flex;align-items:center;gap:6px;justify-content:center;font-size:12px;color:var(--dim);margin-top:4px;flex:0 0 auto}
+  .pager .btn{padding:2px 8px;font-size:12px}
+  .card h2 .hint{font-size:12px;color:var(--dim);font-weight:400}
+
+  /* ===== 积分表（名称/次数/积分/总分/单价/总价/概率）===== */
+  /* 计分板：表格撑满左栏剩余高度（行高自动变大），下面操作区固定不被挤 */
+  .ptable-wrap{flex:1 1 auto;min-height:0;overflow:hidden;display:flex}
+  .ptable-wrap > table{height:100%}
+  table.ptable{width:100%;border-collapse:collapse;font-size:13px;line-height:1.15}
+  table.ptable th{background:#1d2a3f;color:var(--dim);font-weight:600;font-size:12.5px;
+    padding:5px 3px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.ptable th:first-child,table.ptable td:first-child{text-align:left;padding-left:8px}
+  table.ptable td{padding:0 3px;height:30px;border-bottom:1px solid #223049;text-align:center;vertical-align:middle;white-space:nowrap}
+  table.ptable tbody tr:hover{background:#1b283c}
+  table.ptable tr.negrow{background:rgba(255,107,107,.045)}
+  table.ptable tbody tr:nth-child(even):not(.negrow){background:rgba(255,255,255,.018)}
+  td.pname{font-weight:600;font-size:13px}
+  td.pname .sub{font-size:11px;color:var(--dim);font-weight:400;margin-left:5px}
+  .cntwrap{display:flex;align-items:center;justify-content:center;gap:4px}
+  .cntwrap .btn.minus{width:22px;padding:2px 0;font-size:13px;line-height:1}
+  .cntwrap .btn.plus{flex:0 0 auto;padding:2px 7px;font-size:13px;line-height:1;font-weight:700}
+  input.cnt{width:44px;padding:1px 2px;font-size:16px;font-weight:700;text-align:center;color:var(--txt);
+    background:#16202f;border:1px solid var(--line);border-radius:7px;
+    -moz-appearance:textfield;appearance:textfield}
+  input.cnt::-webkit-outer-spin-button,input.cnt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input.cnt:focus{border-color:var(--blue);background:#1a283a}
+  input.cnt.zero{color:#4b5c74}
+  input.price{width:52px;padding:1px 2px;font-size:12.5px;text-align:center;background:#16202f;
+    border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    -moz-appearance:textfield;appearance:textfield}
+  input.price::-webkit-outer-spin-button,input.price::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input.price:focus{border-color:var(--gold);background:#1a283a}
+  td.tot{font-weight:700;font-size:13.5px}
+  td.tot.zero{color:#4b5c74;font-weight:400}
+  td.money{color:var(--gold);font-weight:700}
+  td.money.zero{color:#4b5c74;font-weight:400}
+  td.pct{color:#9fb3cc;font-size:11.5px}
+  table.ptable tfoot td{border-top:2px solid #3c5680;border-bottom:none;padding-top:5px;padding-bottom:4px;
+    font-weight:700;font-size:14px;color:var(--gold);white-space:nowrap}
+  table.ptable tfoot td:first-child{color:var(--txt);font-size:13px}
+
+  .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+  .it{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;
+    display:flex;flex-direction:column;gap:6px;transition:border-color .12s}
+  .it:hover{border-color:#3c5680}
+  .it .row1{display:flex;align-items:center;gap:6px}
+  .it .nm{font-size:14px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pt{font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap}
+  .pt.p1{background:#1d3a2c;color:#7fe0aa}
+  .pt.p3{background:#1f3350;color:#8dc4ff}
+  .pt.p5{background:#3a2f16;color:var(--gold)}
+  .pt.neg{background:#3d1f22;color:#ff9a9a}
+  .it .row2{display:flex;align-items:center;gap:6px}
+  input.cnt{width:56px;padding:3px 4px;font-size:19px;font-weight:700;text-align:center;color:var(--txt);
+    background:#16202f;border:1px solid var(--line);border-radius:8px;
+    -moz-appearance:textfield;appearance:textfield}
+  input.cnt::-webkit-outer-spin-button,input.cnt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input.cnt:focus{border-color:var(--blue);background:#1a283a}
+  input.cnt.zero{color:#4b5c74}
+  .btn{background:#22344e;border:1px solid var(--line);color:var(--txt);border-radius:8px;
+    padding:5px 10px;font-size:14px;cursor:pointer;line-height:1}
+  .btn:hover{background:#2b4262;border-color:#3c5680}
+  .btn.plus{flex:1;font-weight:700;font-size:14px;white-space:nowrap;padding:5px 8px}
+  .btn.minus{width:32px;padding:5px 0;text-align:center}
+  .btn.primary{background:#1f4a78;border-color:#2f6bb0}
+  .btn.primary:hover{background:#27609a}
+  .btn.danger{background:#4a1f24;border-color:#7a3038}
+  .btn.danger:hover{background:#63282f}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .it .tip{font-size:11px;color:var(--dim);min-height:14px;line-height:1.3}
+
+  .quality{flex:0 0 auto;margin-top:4px;display:flex;align-items:center;gap:4px;flex-wrap:nowrap;font-size:11px;overflow:hidden;padding:3px 7px;
+    background:var(--panel2);border:1px dashed #4a3a20;border-radius:10px;padding:9px 10px}
+  .quality .t{font-size:11.5px;color:#e8c98a;white-space:nowrap}
+  .quality label,.quality .mini{white-space:nowrap}
+  .quality .btn{white-space:nowrap;padding:2px 7px;font-size:11.5px}
+
+  .opts{flex:0 0 auto;display:flex;gap:5px;flex-wrap:nowrap;margin-top:4px;align-items:center}
+  .opts .btn{padding:2px 6px;font-size:11.5px;white-space:nowrap}
+  .note-in{width:96px;padding:2px 5px;font-size:11px}
+  .rw-list{display:flex;flex-direction:column;gap:9px;font-size:13px;flex:1 1 auto;min-height:0;justify-content:space-between}
+  .rw{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:center}
+  .rw .hd{font-size:13px;color:var(--dim);margin-bottom:4px}
+  .rw .bd{font-size:19px;font-weight:700}
+  .rw.on{border-color:#6a5520;box-shadow:0 0 0 1px #6a5520 inset}
+  .rw.on .bd{color:var(--gold)}
+  .bar{height:8px;background:#22304a;border-radius:6px;overflow:hidden;margin-top:8px}
+  .bar > i{display:block;height:100%;background:linear-gradient(90deg,#3d7fd1,#ffcc55)}
+  .mini{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.6}
+
+  .hist{padding:0}
+  .hist .h{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 2px;color:var(--dim)}
+  .hist .h b{color:var(--txt);font-weight:600}
+  .hist .h .d{color:var(--green)} .hist .h .n{color:var(--red)}
+
+  details{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  summary{cursor:pointer;color:var(--blue);font-size:13px;outline:none}
+  .rule-hd{font-size:13px;color:var(--gold);font-weight:700;margin-bottom:4px}
+  .rule{font-size:13px;line-height:1.85;color:#c9d7e8;margin-top:8px}
+  .rule b{color:var(--gold)}
+  .rule code{background:#0f1826;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:#9fd0ff}
+  .rule table{border-collapse:collapse;margin:8px 0;font-size:12.5px}
+  .rule td,.rule th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+  .rule th{background:#1d2a3f;color:var(--dim)}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#22344e;border:1px solid #3c5680;
+    color:var(--txt);padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  /* ===== 保存本轮 · 奖励输入弹框 ===== */
+  .mask{position:fixed;inset:0;background:rgba(3,8,16,.72);display:none;align-items:center;justify-content:center;z-index:60}
+  .mask.show{display:flex}
+  .dlg{background:#121c2b;border:1px solid #34507a;border-radius:14px;padding:16px 18px;width:560px;max-width:94vw;
+    max-height:90vh;overflow:auto;box-shadow:0 18px 48px rgba(0,0,0,.6)}
+  .dlg h3{margin:0 0 8px;font-size:16px;color:#e8f0fb}
+  .dlg .dsub{font-size:12.5px;color:var(--dim);line-height:1.8;margin-bottom:8px}
+  .dlg .dsub b{color:var(--txt)}
+  .dlg table.rw{border-collapse:collapse;width:100%;font-size:12.5px}
+  .dlg table.rw th{text-align:left;color:var(--dim);font-weight:600;padding:3px 4px;font-size:12px}
+  .dlg table.rw td{padding:2px 3px}
+  .dlg .dw-in{background:#0d1626;border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    font-size:12.5px;padding:4px 6px;width:100%;box-sizing:border-box}
+  .dlg .dw-in.name{min-width:150px}
+  .dlg .dw-in.num{width:72px;text-align:right}
+  .dlg .dw-sub{text-align:right;color:var(--gold);white-space:nowrap}
+  .dlg .dw-x{background:#3a1d22;border:1px solid #7a3a44;color:#ff9aa6;border-radius:6px;cursor:pointer;padding:2px 7px}
+  .dlg .dsum{margin-top:9px;font-size:13px;line-height:1.9;border-top:1px dashed var(--line);padding-top:8px}
+  .dlg .dsum b{color:var(--gold)}
+  .dlg .dsum .up{color:var(--green)} .dlg .dsum .down{color:var(--red)}
+  .dlg .dact{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  .dlg .dact .btn{padding:6px 16px;font-size:13px}
+  .dlg .dwarn{margin-top:8px;font-size:12.5px;color:#e0a63a}
+  .dlg .dn-in{background:#0d1626;border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    font-size:12.5px;padding:5px 8px;width:100%;box-sizing:border-box;margin-top:8px}
+  .banner{margin:0 0 12px;padding:10px 14px;border-radius:10px;font-size:13.5px;font-weight:600;
+    background:#3a2f16;border:1px solid #6a5520;color:var(--gold);display:none}
+  .banner.show{display:block}
+  .saved{font-size:12px;color:var(--dim)}
+
+  .btn.save{background:#1d4a33;border-color:#2f7a52;font-weight:700}
+  .btn.save:hover{background:#266043}
+  .note-in{width:190px;padding:5px 9px;font-size:13px}
+  .rounds{display:flex;flex-direction:column;gap:8px}
+  .rd{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  .rd .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+  .rd .hd .no{color:var(--dim);font-size:12px}
+  .rd .hd .tm{color:var(--dim);font-size:12px}
+  .rd .hd .sc{font-size:16px;font-weight:700;color:var(--gold)}
+  .rd .hd .gk{color:var(--green);font-weight:700}
+  .rd .hd .ex{color:var(--gold);font-size:12px}
+  .rd .hd .del{margin-left:auto}
+  .rd .dt{margin-top:6px;font-size:12px;color:var(--dim);line-height:1.7}
+  .rd .pl2{margin-top:5px;display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--dim)}
+  .rd .pl2 b{color:var(--txt)}
+  .rd .pl2 .win b{color:var(--green)}
+  .rd .pl2 .lose b{color:var(--red)}
+  .rd .pl2 .rwl{color:#8fa3bd}
+  .rd .dt b{color:#c9d7e8;font-weight:600}
+  .rd.hit{border-color:#6a5520;background:#232a1f}
+  .rd .nt{color:#e8c98a;font-size:12px;margin-top:4px}
+  .empty-rd{font-size:12px;color:var(--dim);padding:6px 2px}
+
+  /* ===== BY 宠决策助手 ===== */
+  .by-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:12px}
+  .by-tb{width:100%;border-collapse:collapse;font-size:11px}
+  .by-tb th,.by-tb td{padding:3px 2px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .by-tb th:first-child,.by-tb td:first-child{text-align:left;white-space:nowrap}
+  .by-tb th{color:var(--dim);font-weight:500;font-size:10.5px}
+  .by-tb tr.best{background:#1c2a1c}
+  .by-tb tr.best td:first-child{color:var(--green);font-weight:700}
+  .by-sum{margin-top:8px;font-size:13px;line-height:1.7}
+  .by-sum b{color:var(--gold)}
+  .by-sum .go{color:var(--green);font-weight:700}
+  .by-sum .no{color:var(--red);font-weight:700}
+
+  /* ===== 盈亏统计板 ===== */
+  .pl-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+  .pl-kpi > div{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+  .pl-kpi span{display:block;font-size:12px;color:var(--dim)}
+  .pl-kpi b{font-size:22px;letter-spacing:.5px}
+  .pl-kpi i{display:block;font-size:11px;color:var(--dim);font-style:normal}
+  .pl-kpi .up b{color:var(--green)} .pl-kpi .down b{color:var(--red)}
+  .pl-sec{font-size:12px;color:var(--dim);margin:5px 0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .pl-sec a{color:var(--blue)}
+  /* 只读的估价/领取成本条（统一来自「区物价维护 → 书铁·修炼果」） */
+  .pl-readonly{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);
+    background:#141f30;border:1px solid #24344b;border-radius:7px;padding:4px 7px;margin:3px 0 5px}
+  .pl-readonly b{color:var(--txt);font-weight:600}
+  .pl-in{background:#16202f;border:1px solid var(--line);border-radius:6px;color:var(--txt);
+    padding:2px 5px;font-size:12.5px;-moz-appearance:textfield;appearance:textfield}
+  .pl-in::-webkit-outer-spin-button,.pl-in::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .pl-in:focus{border-color:var(--blue)}
+  .pl-in.num{width:52px;text-align:center}
+  .pl-in.name{width:100%;min-width:80px}
+  .gp-in{display:inline-flex;align-items:center;gap:2px}
+  .gp-in i{font-style:normal;font-size:11px}
+  .gp-in input{width:44px}
+  table.pl-tb{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.pl-tb th{color:var(--dim);font-weight:500;font-size:11.5px;text-align:center;padding:3px 4px;
+    border-bottom:1px solid var(--line)}
+  table.pl-tb td{padding:2px 4px;text-align:center;border-bottom:1px solid #223049}
+  .btn.tiny{padding:2px 6px;font-size:11.5px}
+  .pl-act{display:flex;gap:6px;margin:5px 0}
+  .pl-act .btn{padding:3px 9px;font-size:12px}
+  .pl-smart{margin-top:4px;border-top:1px dashed var(--line);padding-top:5px}
+  .pl-smart .hd{font-size:12.5px;color:#c9d7e8;font-weight:600;margin-bottom:3px}
+  .pl-line{font-size:12.5px;line-height:1.7}
+  .pl-line b{color:var(--gold)}
+  .by-tb tr.best td:first-child{color:var(--green);font-weight:700}
+
+  /* ===== 统计图表 ===== */
+  #statBody{overflow:auto;min-height:0;font-size:12px;padding-right:2px}
+  /* 一排 5 个（10 个 KPI 正好两行，右栏宽度下才装得下，不再留空位） */
+  .st-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:6px}
+  .st-kpi > div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px;min-width:0}
+  .st-kpi span{display:block;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-kpi b{font-size:13.5px;letter-spacing:.2px;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
+  .st-kpi .up b{color:var(--green)} .st-kpi .down b{color:var(--red)}
+  .st-card{border-top:1px dashed var(--line);padding-top:6px;margin-top:7px}
+  .st-hd{font-size:12px;color:#c9d7e8;font-weight:600;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+  .st-hd i{font-style:normal;color:var(--dim);font-weight:400;font-size:11px}
+  .st-svg{width:100%;display:block}
+  .st-legend{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--dim);margin-top:3px}
+  .st-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:middle}
+  .st-hb{display:flex;align-items:center;gap:6px;font-size:11.5px;margin:3px 0}
+  .st-hb .nm{width:92px;color:#c9d7e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-hb .tr{flex:1;height:12px;background:#1a2637;border-radius:4px;overflow:hidden}
+  .st-hb .tr > i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#2f6bb0,#5aa9ff)}
+  .st-hb .vv{width:66px;text-align:right;color:var(--dim)}
+  .st-empty{font-size:12px;color:var(--dim);padding:8px 2px}
+
+  /* ===== 各等级书铁概率表 ===== */
+  .gd-wrap{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px}
+  .gd-hd{font-size:12px;color:#c9d7e8;font-weight:600;margin-bottom:3px}
+  .gd-wrap .by-tb td:first-child{white-space:nowrap}
+  /* ===== 各等级积分门槛表 ===== */
+  .req-tb{table-layout:auto}
+  .req-tb td{text-align:center;white-space:nowrap;padding:2px 2px}
+  .req-tb th{text-align:center;white-space:nowrap;padding:2px 2px}
+  .req-tb td:first-child,.req-tb th:first-child{text-align:left;white-space:nowrap;width:58px;min-width:58px}
+  .req-tb td.ok{color:var(--green);font-weight:600}
+  .req-tb tr.cur{background:#2a2416}
+  .req-tb tr.cur td:first-child{color:var(--gold);font-weight:700}
+  .req-tb .df{font-style:normal;color:#e08a5a;font-size:10.5px;margin-left:3px}
+  .req-tb .tiernote{font-size:10.5px;font-weight:400;color:var(--dim)}
+  /* 中等高度窗口（<=900px，如 1080p 浏览器全屏）：适度压缩，仍保证一屏装完不出滚动条 */
+  @media (max-height:900px){
+    .stat{padding:3px 9px}
+    header{margin-bottom:5px}
+    .card{padding:6px 9px}
+    table.ptable{font-size:12px;line-height:1.12}
+    table.ptable th{padding:3px 3px;font-size:11.5px}
+    table.ptable td{height:26px;padding:0 3px}
+    td.pname{font-size:12px}
+    input.cnt{width:38px;font-size:14px;padding:0 1px;border-radius:6px}
+    input.price{width:44px;font-size:11px;padding:0 1px;border-radius:6px}
+    .cntwrap{gap:3px}
+    .cntwrap .btn.minus{width:18px;padding:1px 0;font-size:11.5px}
+    .cntwrap .btn.plus{font-size:11.5px;padding:1px 5px}
+    td.tot{font-size:12px}
+    td.pct{font-size:10.5px}
+    table.ptable tfoot td{padding-top:3px;padding-bottom:3px;font-size:12.5px}
+    table.ptable tfoot td:first-child{font-size:12px}
+    .tab{padding:3px 8px;font-size:12px}
+    .tabs{margin-bottom:3px}
+    .quality{padding:2px 6px;font-size:10.5px;margin-top:3px}
+    .opts{margin-top:3px}
+    .opts .btn{padding:2px 5px;font-size:11px}
+    .note-in{width:90px;padding:2px 5px;font-size:10.5px}
+    .rw{padding:8px 10px}
+    .rw .bd{font-size:16px}
+    .by-tb{font-size:11px}
+    .by-tb th,.by-tb td{padding:2px 3px}
+    .pl-kpi b{font-size:18px}
+    .pl-kpi > div{padding:5px 9px}
+    .rule{font-size:11px;line-height:1.5;margin-top:4px}
+    .rule table{font-size:10.5px;margin:4px 0}
+    .rule td,.rule th{padding:2px 5px}
+  }
+  /* 矮窗口（<=720px 高）再压一档，避免内容溢出 */
+  @media (max-height:720px){
+    .stat .v{font-size:17px}
+    .stat{padding:3px 9px}
+    header{margin-bottom:4px}
+    h1{font-size:17px}
+    .card{padding:6px 9px}
+    table.ptable{font-size:12px;line-height:1.15}
+    table.ptable th{padding:3px 3px;font-size:11.5px}
+    table.ptable td{height:22px;padding:0 3px}
+    td.pname{font-size:12px}
+    input.cnt{width:38px;font-size:14px;padding:0 1px;border-radius:5px}
+    input.price{width:46px;font-size:11px;padding:0 1px;border-radius:5px}
+    .cntwrap .btn.minus{width:19px;padding:1px 0;font-size:12px}
+    .cntwrap .btn.plus{font-size:12px;padding:1px 5px}
+    table.ptable tfoot td{padding-top:4px;padding-bottom:4px;font-size:13px}
+    .tab{padding:2px 8px;font-size:11.5px}
+    .tabs{margin-bottom:3px}
+    .quality{padding:2px 6px;font-size:10.5px;margin-top:3px}
+    .opts{margin-top:3px}
+    .opts .btn{padding:2px 5px;font-size:11px}
+    .note-in{width:90px;padding:2px 5px;font-size:10.5px}
+    .by-tb{font-size:11px}
+    .by-tb th,.by-tb td{padding:2px 3px}
+    .rw{padding:4px 8px}
+    .rw .hd{font-size:11px}
+    .rw .bd{font-size:13px}
+    .by-sum{font-size:11.5px;margin-top:4px}
+    .pl-kpi b{font-size:16px}
+    .pl-kpi > div{padding:3px 8px}
+    .rule{font-size:10.5px;line-height:1.45;margin-top:4px}
+    .rule table{font-size:10px;margin:4px 0}
+    .rule td,.rule th{padding:2px 5px}
+    .rule-hd{font-size:12px;margin-bottom:2px}
+    .rule p{margin:4px 0}
+  }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="btn" href="/" style="text-decoration:none" title="回梦幻西游工具助手首页">← 首页</a>
+    <h1>🐾 跑宝宝环助手 <small>梦幻西游 · 召唤兽修炼任务（宝宝环）</small></h1>
+    <div class="ctrl">
+      <label title="选一个区 → 一键套用「区物价维护」里的整份价格（物品单价 + 书铁估价 + 修炼果价）">区物价</label>
+      <select id="zoneSel" style="max-width:150px" title="选一个区 → 一键套用该区物价（在首页「区物价维护」里维护价格）">
+        <option value="">（不套用区物价）</option>
+      </select>
+      <label>角色等级</label>
+      <input id="level" type="number" min="65" max="175" step="1" value="175" />
+      <label>修炼类型</label>
+      <select id="xtype">
+        <option>物理攻击</option><option>物理防御</option><option>法术攻击</option><option>法术防御</option>
+      </select>
+      <span class="saved" id="savedTip"></span>
+    </div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <!-- 同一时间只该有一个标签页在用：新开的那页若发现已有在跑的页，就提示并尝试自行关闭（数据两边自动同步） -->
+  <div id="dupBar" style="display:none;align-items:center;gap:10px;margin:0 0 8px;padding:8px 12px;border-radius:10px;
+       background:#3a2f14;border:1px solid #8a6d1f;color:#ffd88a;font-size:13px">
+    <span>ℹ 本工具在另一个标签页里也开着 —— 两边数据会自动同步。建议只留一个页，多余的可以点右边关掉。</span>
+    <button class="btn" id="dupClose" style="margin-left:auto">关闭本页</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">当前环数</div><div class="v" id="sRing">0</div><div class="sub" id="sRingSub">最高 100 环 / 轮</div></div>
+    <div class="stat gold"><div class="k">当前奖励积分</div><div class="v" id="sScore">0</div><div class="sub" id="sScoreSub">均分 0.0 分/环</div></div>
+    <div class="stat green"><div class="k">预计书铁等级</div><div class="v" id="sGrade">—</div><div class="sub" id="sGradeSub">公式：等级/3 + 积分 − 130</div></div>
+    <div class="stat"><div class="k">额外奖励资格</div><div class="v" id="sExtra">—</div><div class="sub" id="sExtraSub">积分 ≥170 才有</div></div>
+    <div class="stat green"><div class="k">修炼点（按环数，与积分无关）</div><div class="v" id="sXiu">0</div><div class="sub" id="sXiuSub">可换 0 个修炼果</div></div>
+  </div>
+
+  <div class="main">
+
+    <div class="col">
+      <div class="card">
+        <div class="tabs" id="mainTabs">
+          <button class="tab on" data-pane="tab-score">📦 上交物品计数器</button>
+          <button class="tab" data-pane="tab-hist">📃 本轮流水<span class="tabn" id="histCnt"></span></button>
+        </div>
+
+        <div class="tabpane on" id="tab-score">
+        <div class="ptable-wrap">
+          <table class="ptable">
+            <thead><tr>
+              <th>名称</th><th>次数</th><th>积分</th><th>总分</th><th>单价(万)</th><th>总价(万)</th><th>概率</th>
+            </tr></thead>
+            <tbody id="items"></tbody>
+            <tfoot id="itemsFoot"></tfoot>
+          </table>
+        </div>
+        <div class="mini" style="margin:2px 0 5px">💡 单价默认取 <a href="/prices" target="_blank" rel="noreferrer">区物价维护</a> 的类别均价（<b id="priceSrcTip">—</b>），这里的单价也能直接改（只影响本轮成本；区物价一更新会重新套用）</div>
+
+        <div class="quality" title="例：要 70 品、交 60 品 → 差 10 → 扣 5 分（该环基础分照加）">
+          <span class="t">三药/烹饪<b>品质不足</b>：差</span>
+          <input id="qdiff" type="number" min="1" max="200" step="1" value="10" style="width:52px" />
+          <button class="btn danger" id="addQuality">记一次</button>
+          <span class="mini" style="margin:0">扣 差÷2 分</span>
+        </div>
+
+        <div class="opts">
+          <button class="btn" id="undo">↶ 撤销上一步</button>
+          <button class="btn danger" id="reset">🗑 清空本轮</button>
+          <input class="note-in" id="roundNote" type="text" maxlength="60" placeholder="备注（可选，如：出了150铁）" />
+          <button class="btn save" id="saveRound">💾 保存本轮</button>
+          <button class="btn primary" id="newRound">▶ 新开一轮（积分归零）</button>
+        </div>
+
+        </div><!-- /tab-score -->
+
+        <div class="tabpane" id="tab-hist">
+          <div class="hist" id="hist"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <div class="tabs" id="tabs2">
+          <button class="tab on" data-pane="pane-rw">🎁 奖励预测</button>
+          <button class="tab" data-pane="pane-gd">📊 各等级概率</button>
+          <button class="tab" data-pane="pane-req">📋 积分门槛</button>
+          <button class="tab" data-pane="pane-rule">📖 规则</button>
+        </div>
+        <div class="tabpane on" id="pane-rw">
+        <div class="mini" style="margin:0 0 6px">100 环结算时按最终积分计算</div>
+        <div class="rw-list">
+          <div class="rw" id="rwGrade">
+            <div class="hd">书铁等级 X = 等级/3 + 积分 − 130</div>
+            <div class="bd" id="rwGradeVal">—</div>
+            <div class="mini" id="rwGradeNote"></div>
+          </div>
+          <div class="rw" id="rwQty">
+            <div class="hd">书/铁数量</div>
+            <div class="bd" id="rwQtyVal">—</div>
+          </div>
+          <div class="rw" id="rwExtra">
+            <div class="hd">额外奖励（积分 ≥170 才有）</div>
+            <div class="bd" id="rwExtraVal">—</div>
+            <div class="mini" id="rwExtraNote"></div>
+          </div>
+          <div class="rw" id="rwXiu">
+            <div class="hd">修炼点 → 修炼果（每环固定，与积分无关）</div>
+            <div class="bd" id="rwXiuVal">—</div>
+            <div class="mini" id="rwXiuNote"></div>
+          </div>
+        </div>
+        <div class="bar"><i id="bar" style="width:0%"></i></div>
+        <div class="mini" id="goal"></div>
+        </div><!-- /pane-rw -->
+
+        <div class="tabpane" id="pane-gd">
+          <div class="gd-hd">各等级书铁概率（按当前积分 + 剩余随机环；并对比遇到 BY 时三种选择）</div>
+          <div id="gradeDist"></div>
+        </div>
+
+        <div class="tabpane" id="pane-req">
+          <div class="gd-hd">各等级拿对应书铁所需积分（<code>积分 = 书铁等级 + 130 − ⌊角色等级/3⌋</code>）</div>
+          <div id="reqTable"></div>
+        </div>
+
+        <div class="tabpane" id="pane-rule">
+
+          <div class="rule-hd">官方规则与积分表</div>
+          <div class="rule">
+            <p><b>领取</b>：等级 ≥65，马真人（天宫 227,71 / 西梁女国 126,58），每次领取消耗 <b>50 点体力 + 10 万</b>，最高 <b>100 环</b>，每环无时间限制。领取 20 分钟后可花积分跳过当前环或取消任务。</p>
+            <p><b>积分规则（单环）</b></p>
+            <table>
+              <tr><th>类型</th><th>积分</th></tr>
+              <tr><td>找人</td><td>+1</td></tr>
+              <tr><td>一级家具 / 三药 / 烹饪 / 60 级武器 / 60 级装备</td><td>+2</td></tr>
+              <tr><td>70 级武器 / 70 级装备</td><td>+3</td></tr>
+              <tr><td>花 / 乐器</td><td>+4</td></tr>
+              <tr><td>二级家具 / 80 级武器 / 80 级装备 / 垃圾变异宝宝</td><td>+5</td></tr>
+              <tr><td>指定的变异宝宝</td><td>+10</td></tr>
+              <tr><td>指定的普通宝宝（交错）</td><td>−15</td></tr>
+              <tr><td>放弃 / 不交</td><td>−20</td></tr>
+              <tr><td>三药、烹饪品质不足</td><td>额外扣 <code>⌊品质差/2⌋</code>（该环基础分照加）</td></tr>
+            </table>
+            <p><b>奖励</b>：<code>书铁等级 X = ⌊等级/3 + 积分 − 130⌋</code>；X&lt;80 → 80 级书铁 2 个，80≤X&lt;90 → 80 级书铁 3 个，X≥90 → ⌊X/10⌋×10 级书铁（取整十），X≥150 → 150 级书铁 或 战魄。<b>积分 ≥170</b> 才会追加「修炼果（+150 修炼经验）／200 点修炼经验／3 级家具设计图」（3 级家具图需 X&gt;90）。100 环完成领取新一轮时积分重新计算。</p>
+            <p><b>秘传修炼</b>：每天 10:00–24:00，单环任务，交 1~2 件 60~80 级环装，得 150~200 点修炼经验，每天最多 6 次。</p>
+            <p><b>修炼点 / 修炼果</b>：每完成一环任务除了积分还给<b>修炼点</b>（官方页：环数越高给的经验越多），数值按环比递增 —— <code>每环 = 3 + ⌊环比/10⌋</code> 点：1-9 环 3 点、10-19 环 4 点、20-29 环 5 点 … 90-99 环 12 点、第 100 环 13 点，<b>100 环合计 760 点</b>（与积分高低无关）。修炼点存在马真人处，可 <b>170 修炼点兑换 1 个修炼果</b>（100 环 = 760 点 ≈ 4.47 个，按整点兑换 = 4 个 + 余 80 点）；也可直接换成召唤兽修炼经验或参加御兽真人交易。修炼果服用后 +150 修炼经验（官方页）。</p>
+            <p class="mini">数据来源：官方资料页 <a href="https://xyq.163.com/introduce/zhs010.html" target="_blank" rel="noreferrer">《召唤兽修炼》</a>（规则/奖励/秘传/修炼果 +150 修炼经验）＋ 网易大神《跑宝宝环最全面的积分规则及数据统计》（单环积分与品质扣分）＋ 网易大神《召唤兽修炼任务全攻略》（修炼点 170 点 = 1 个修炼果）＋ 17173 / 百度知道（每环修炼经验 3+⌊环比/10⌋，100 环合计 760 点）。
+            游戏版本更新可能微调数值，以游戏内实际为准。</p>
+          </div>
+          <div id="ruleScrollHint">
+            <span>↓ 下面还有内容，滚轮往下看</span>
+            <button class="btn" id="ruleScrollEnd" type="button">滚到最下面</button>
+          </div>
+        </div><!-- /pane-rule -->
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card" id="byCard">
+        <div class="tabs" id="tabs3">
+          <button class="tab on" data-pane="pane-by">🧬 BY 宠决策</button>
+          <button class="tab" data-pane="pane-pl">💰 盈亏统计</button>
+          <button class="tab" data-pane="pane-rd">📜 历史战绩</button>
+          <button class="tab" data-pane="pane-rwlist">🎁 奖励列表</button>
+          <button class="tab" data-pane="pane-st">📈 统计图表</button>
+        </div>
+
+        <div class="tabpane on" id="pane-by">
+    <h2>🧬 BY 宠决策助手
+      <span class="hint">碰到变异宝宝时：交指定 / 交垃圾 / 不交，哪种更划算？按<b style="color:#ffcc55">当前积分 + 剩余环数</b>实时算拿 150 书铁的概率</span>
+    </h2>
+    <div class="by-ctl">
+      <label>150 书铁估算价值</label>
+      <input id="bookVal" type="number" min="0" step="50" value="2000" style="width:110px" />
+      <span style="color:var(--dim)">万</span>
+      <label>概率模型</label>
+      <select id="probSrc" title="用哪份『每环出什么物品』的概率分布来推算后面能拿到什么等级书铁">
+        <option value="hist10" selected>历史最近 10 轮（你实际交的物品统计）</option>
+        <option value="sample">样例分布（98 环统计样本）</option>
+        <option value="live">本轮积分表（实跑比例）</option>
+      </select>
+    </div>
+        <div id="byBody"></div>
+        </div><!-- /pane-by -->
+
+        <div class="tabpane" id="pane-pl"><div id="plBody"></div></div>
+
+        <div class="tabpane" id="pane-rd">
+        <h2>📜 历史战绩
+          <span class="hint">每跑完 100 环点一次「💾 保存本轮」，这一轮的成绩就归档在下面（存在服务器 data/rounds.json，换浏览器/重启都在）</span>
+          <a class="btn" style="margin-left:auto;text-decoration:none" href="/api/rounds.csv" title="把全部历史战绩导出为 CSV，Excel 可直接打开">⬇ 导出 CSV</a>
+        </h2>
+        <div class="rounds" id="rounds"></div>
+        </div><!-- /pane-rd -->
+
+        <div class="tabpane" id="pane-rwlist">
+        <h2>🎁 奖励列表
+          <span class="hint">按奖励名称汇总（数量 / 均价 / 金额 / 占比）· 并标出是第几轮的奖励</span>
+        </h2>
+        <div class="subtabs" id="rwlSubTabs">
+          <button class="subtab on" data-rwl="all">全部</button>
+          <button class="subtab" data-rwl="day">按天</button>
+          <button class="subtab" data-rwl="week">按周</button>
+          <button class="subtab" data-rwl="month">按月</button>
+          <button class="subtab" data-rwl="year">按年</button>
+        </div>
+        <div id="rwListBody"></div>
+        </div><!-- /pane-rwlist -->
+
+        <div class="tabpane" id="pane-st">
+          <div id="statBody"></div>
+        </div>
+      </div><!-- /byCard -->
+    </div><!-- /col 3 -->
+  </div><!-- /main -->
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- 保存本轮：输入本轮实际拿到的奖励（名称 / 数量 / 单价） -->
+<div class="mask" id="saveMask">
+  <div class="dlg" id="saveDlg">
+    <h3>💾 保存本轮 —— 输入本轮奖励</h3>
+    <div class="dsub" id="saveSub"></div>
+    <table class="rw">
+      <thead><tr><th style="width:46%">奖励名称</th><th style="width:16%">数量</th><th style="width:20%">单价(万)</th><th style="width:14%">小计(万)</th><th></th></tr></thead>
+      <tbody id="saveRows"></tbody>
+    </table>
+    <div class="dact" style="justify-content:flex-start;margin-top:6px">
+      <button class="btn" id="saveAddRow">＋ 添加一项</button>
+    </div>
+    <div class="dsum" id="saveSum"></div>
+    <div class="dwarn" id="saveWarn"></div>
+    <input class="dn-in" id="saveNoteIn" type="text" maxlength="60" placeholder="备注（可选，如：出了150铁）" />
+    <div class="dact">
+      <button class="btn" id="saveCancel">取消</button>
+      <button class="btn save" id="saveConfirm">💾 确认保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ===== 单环积分规则（来源见页面底部说明）===== */
+const ITEMS = [
+  /* 顺序与「跑宝宝环积分表」一致：环装 → 家具 → 找人 → 宝宝 → 烹饪/三药 → 乐器/花 → 扣分项 */
+  { id:'eq60a',   name:'60级装备',        pts:2,  tip:'60级防具（头/衣/鞋/腰等）' },
+  { id:'eq60w',   name:'60级武器',        pts:2,  tip:'60级武器（刀枪剑扇/鞭双锤等）' },
+  { id:'eq70a',   name:'70级装备',        pts:3,  tip:'70级防具（头/衣/鞋/腰等）' },
+  { id:'eq70w',   name:'70级武器',        pts:3,  tip:'70级武器（刀枪剑扇/鞭双锤等）' },
+  { id:'eq80a',   name:'80级装备',        pts:5,  tip:'80级防具（头/衣/鞋/腰等）' },
+  { id:'eq80w',   name:'80级武器',        pts:5,  tip:'80级武器（刀枪剑扇/鞭双锤等）' },
+  { id:'jy1',     name:'一级家具',        pts:2,  tip:'' },
+  { id:'jy2',     name:'二级家具',        pts:5,  tip:'需先给马真人凑够同类3个' },
+  { id:'zhaoren', name:'找人',            pts:1,  tip:'按提示找到 NPC 对话' },
+  { id:'bysp',    name:'变异宝宝·垃圾',   pts:5,  tip:'变异宝宝（非指定）' },
+  { id:'bysz',    name:'变异宝宝·指定',   pts:10, tip:'任务指定的变异宝宝' },
+  { id:'pengren', name:'烹饪',            pts:2,  tip:'品质不足另计扣分 ↓' },
+  { id:'sanyao',  name:'三药',            pts:2,  tip:'品质不足另计扣分 ↓' },
+  { id:'yueqi',   name:'乐器',            pts:4,  tip:'' },
+  { id:'hua',     name:'花',              pts:4,  tip:'' },
+  { id:'ptbb',    name:'普通宝宝·指定',   pts:-15, tip:'交错：扣 15 分' },
+  { id:'giveup',  name:'放弃 / 不交',     pts:-20, tip:'直接取消不交：扣 20 分' },
+];
+const ITEM_MAP = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+
+/* 计分板显示顺序：正分项按「单环积分」升序（同分保持原相对顺序），扣分项固定排在最后 */
+const SCORE_ORDER = (() => {
+  const pos = ITEMS.filter(i => i.pts >= 0).slice()
+    .sort((a, b) => a.pts - b.pts);           // Array.sort 稳定，同分不乱序
+  const neg = ITEMS.filter(i => i.pts < 0);   // 扣分项：原顺序，位置不变
+  return pos.concat(neg);
+})();
+
+/* ===== 单价（万，预填一组常见行情，可直接在表格里改，随存档保存）===== */
+const PRICE_DEF = {
+  eq60a:23, eq60w:22.5, eq70a:10, eq70w:10, eq80a:55, eq80w:55,
+  jy1:2, jy2:3, zhaoren:0, bysp:155, bysz:0, pengren:1, sanyao:1.5,
+  yueqi:2, hua:2, ptbb:0, giveup:0,
+};
+function normPrices(p){
+  const out = Object.assign({}, PRICE_DEF);
+  if (p && typeof p === 'object'){
+    Object.keys(p).forEach(k => { const v = Number(p[k]); if (isFinite(v) && v >= 0) out[k] = v; });
+  }
+  return out;
+}
+function fmtNum(n){
+  n = Math.round((Number(n) || 0) * 100) / 100;
+  return String(n);
+}
+
+/* ===== 区物价（首页「区物价维护」维护的那份 /api/servers）=====
+   一个区 = 一套 { prices: 17 类物品单价, grades: 8 档书铁估价, fruit: 修炼果单价 }。
+   在顶部「区物价」下拉里选一个区 → 整份价格一键套用到本轮（含盈亏统计的书铁估价/修炼果价）；
+   选「（不套用区物价）」= 不动，沿用上一次的单价（单价默认来自区物价，表里也能手改，只影响本轮）。
+   区物价在别处改过时（snapshot 变了）会自动套用最新一份。 */
+let ZONES = [], ZONE_ACTIVE = '';
+function zoneSnap(z){
+  return JSON.stringify({ c: z.catPrices || {}, b: z.books || {}, i: z.irons || {}, f: z.fruit, k: z.claimCost });
+}
+function renderZoneSel(){
+  const sel = document.getElementById('zoneSel'); if (!sel) return;
+  const cur = st.serverId || '';
+  sel.innerHTML = '<option value="">（不套用区物价）</option>' + ZONES.map(z =>
+    '<option value="' + esc(z.id) + '">' + esc(z.name) + (z.id === ZONE_ACTIVE ? ' ★当前区' : '') + '</option>').join('');
+  sel.value = ZONES.some(z => z.id === cur) ? cur : '';
+}
+/* 把某个区的价格套到本轮（不动计数与流水）
+   区物价是「逐物品」维护的（60/70/80 装备按部位、武器按类型、三药/烹饪逐种…），
+   套到 17 类计分表时用服务端算好的「类别均价」catPrices。 */
+function applyZonePrice(z){
+  if (!z) return false;
+  st.prices = normPrices(z.catPrices || z.prices);
+  const p = plState();
+  /* 各等级书/铁：区物价里是分开存的（books / irons），盈亏统计按 (书 + 铁) ÷ 2 估 */
+  Object.keys(GRADE_DEF).forEach(g => {
+    const bv = Number(z.books && z.books[g]), iv = Number(z.irons && z.irons[g]);
+    const hasB = isFinite(bv) && bv >= 0 && (z.books && z.books[g] !== undefined && z.books[g] !== '');
+    const hasI = isFinite(iv) && iv >= 0 && (z.irons && z.irons[g] !== undefined && z.irons[g] !== '');
+    if (hasB && hasI) p.gp[g] = Math.round((bv + iv) / 2 * 100) / 100;
+    else if (hasB) p.gp[g] = bv;
+    else if (hasI) p.gp[g] = iv;
+    else if (z.grades && isFinite(Number(z.grades[g]))) p.gp[g] = Number(z.grades[g]);
+  });
+  { const fv = Number(z.fruit); if (isFinite(fv) && fv > 0) p.fruit = fv; }
+  { const kv = Number(z.claimCost); if (isFinite(kv) && kv >= 0) p.base = kv; }
+  p.zoneName = z.name || '';
+  st.zoneSnap = zoneSnap(z);
+  return true;
+}
+/* 拉区列表 + 同步（boot 时 & 轮询时调用；silent=true 时只在有变化才提示） */
+function loadZones(silent){
+  return fetch('/api/servers', {cache:'no-store'}).then(r => r.json()).then(d => {
+    ZONES = Array.isArray(d.servers) ? d.servers : [];
+    ZONE_ACTIVE = d.activeId || '';
+    renderZoneSel();
+    /* 估价/领取成本不再在本页手填 → 没选区时自动跟「当前区」，保证和区物价一致 */
+    let z = ZONES.find(x => x.id === st.serverId);
+    if (!z && ZONE_ACTIVE) z = ZONES.find(x => x.id === ZONE_ACTIVE);
+    if (z && (zoneSnap(z) !== (st.zoneSnap || '') || st.serverId !== z.id)){
+      st.serverId = z.id;
+      renderZoneSel();
+      applyZonePrice(z);
+      persist();
+      if (typeof renderAll === 'function') renderAll();
+      if (silent) toast('区物价已更新，已套用最新「' + z.name + '」价格');
+    }
+    return ZONES;
+  }).catch(() => null);
+}
+document.addEventListener('DOMContentLoaded', () => {});
+
+
+/* ===== 旧版未区分「武器/装备」的 id → 归入武器（可在面板改数字纠正）===== */
+const LEGACY_ID = { eq60:'eq60w', eq70:'eq70w', eq80:'eq80w' };
+function migrate(s){
+  if (!s || !Array.isArray(s.events)) return 0;
+  let n = 0;
+  s.events.forEach(e => {
+    if (e && LEGACY_ID[e.id]){
+      e.id = LEGACY_ID[e.id];
+      e.note = (e.note ? e.note + ' ' : '') + '旧记录(原未区分,暂归武器)';
+      n++;
+    }
+  });
+  return n;
+}
+
+/* ===== 状态 =====
+   数据以**服务器存档**为唯一权威（data/state.json），localStorage 只是断网时的兜底副本。
+   之前 boot 用的是"谁的 records 多就用谁"的启发式 —— 旧标签页里那份上一轮的 100 条记录
+   比服务器上新一轮的 53 条多，于是新打开的页面反而显示了"之前那轮"。
+   现在改成：服务器答得上来就一律以服务器为准；每次保存都带 rev（乐观并发版本号），
+   服务器发现页面拿的是旧版本就拒收并把最新的还回来；多标签页之间用 BroadcastChannel 互相通知、
+   切回标签页时也会重新拉一次，所以两个标签页永远显示同一份数据。 ===== */
+const LS_KEY = 'paohuan.state.v1';
+const TAB_ID = Math.random().toString(36).slice(2);
+let st = { level:175, type:'物理攻击', events:[], prices:normPrices(null) };   // events: {id, pts, ring, t, note}
+let stRev = 0;              // 服务器存档版本号（保存成功后 +1）
+let saveTimer = null;       // 有未发出的保存
+let pendingSave = false;
+let bc = null; try{ bc = window.BroadcastChannel ? new BroadcastChannel('paohuan.sync') : null; }catch(e){}
+
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){ const d = JSON.parse(raw); if(d && Array.isArray(d.events)) return d; }
+  }catch(e){}
+  return null;
+}
+function applyServerState(srv){
+  st = { level: srv.level || 175, type: srv.type || '物理攻击', events: Array.isArray(srv.events) ? srv.events : [],
+         prices: normPrices(srv.prices), pl: srv.pl || null,
+         serverId: srv.serverId || '', zoneSnap: srv.zoneSnap || '' };
+  stRev = Number(srv.rev) || 0;
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(st)); }catch(e){}
+}
+/* 拉一次服务器存档；rev 有变化就采用 + 重绘（tip 非空时弹一句提示） */
+function reloadFromServer(tip){
+  if (pendingSave) return Promise.resolve(null);
+  return fetch('/api/state', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    const srv = d && d.state;
+    if (srv && Array.isArray(srv.events) && (Number(srv.rev) || 0) !== stRev){
+      applyServerState(srv);
+      if (typeof renderAll === 'function') renderAll();
+      if (tip) toast(tip);
+    }
+    return srv || null;
+  }).catch(()=>null);
+}
+function persist(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(st)); }catch(e){}
+  clearTimeout(saveTimer);
+  pendingSave = true;
+  saveTimer = setTimeout(()=>{
+    const sentRev = stRev;
+    fetch('/api/state', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({state: st, rev: sentRev})})
+      .then(r=>r.json()).then(d=>{
+        if (d && d.stale){
+          /* 另一个标签页已经写更新了：以服务器为准，绝不把旧数据覆盖回去 */
+          pendingSave = false;
+          applyServerState(d.state || {});
+          renderAll();
+          toast('另一个标签页已更新存档，已自动同步为最新（本页刚才那次改动没生效）');
+          return;
+        }
+        if (d && d.rev != null) stRev = Number(d.rev) || stRev;
+        pendingSave = false;
+        const el=document.getElementById('savedTip');
+        if (el) el.textContent='已保存 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
+        if (bc){ try{ bc.postMessage({type:'saved', rev: stRev, tab: TAB_ID}); }catch(e){} }
+      })
+      .catch(()=>{ pendingSave = false; });
+  }, 400);
+}
+
+/* ===== 计算 ===== */
+function scoreOf(){ return st.events.reduce((a,e)=>a+e.pts,0); }
+function ringsOf(){ return st.events.filter(e=>e.ring).length; }
+/* 本轮总花费 = Σ 次数 × 单价（万）*/
+function costOf(){
+  const cnt = itemCounts(); let c = 0;
+  ITEMS.forEach(it => { c += (cnt[it.id] || 0) * ((st.prices && Number(st.prices[it.id])) || 0); });
+  return Math.round(c * 100) / 100;
+}
+/* ===== 角色等级档位 =====
+   官方/攻略只给出 69 / 89 / 109 / 129 / 138 / 155 / 159 / 170 / 175 这几档的门槛。
+   **角色等级没到某一档（不在表里）时，按"上一档位"算** —— 不要为它新增一行（比如 172 级就按 170 级那一档）。
+   门槛 / 书铁等级 / 150 目标 全走同一个档位，避免各面板口径打架。 */
+const LEVEL_TIERS = [69, 89, 109, 129, 138, 155, 159, 170, 175];
+function levelTier(lv){
+  lv = Number(lv) || 175;
+  let t = LEVEL_TIERS[0];
+  for (const x of LEVEL_TIERS) if (lv >= x) t = x;
+  return t;
+}
+function forecast(level, score){
+  const X = Math.floor(levelTier(level)/3 + score - 130);
+  let grade, qty, note;
+  if (X < 80)      { grade = 80; qty = 2; note = '书铁等级 X<80 → 80 级书铁 2 个'; }
+  else if (X < 90) { grade = 80; qty = 3; note = '80 ≤ X < 90 → 80 级书铁 3 个'; }
+  else {
+    qty = 1;
+    if (X >= 150) { grade = 150; note = 'X ≥ 150 → 150 级制造指南书 / 百炼精铁，或战魄'; }
+    else { grade = Math.floor(X/10)*10; note = 'X = ' + X + ' → 取整十：' + grade + ' 级书/铁'; }
+  }
+  return { X, grade, qty, note, extra: score >= 170, extraFurniture: (score >= 170 && X > 90) };
+}
+
+/* ===== 修炼点（官方《召唤兽修炼》：每环给修炼经验，环数越高越多；100 环合计 760 点）
+   每环修炼点 = 3 + ⌊环比/10⌋：1-9 环 3 点、10-19 环 4 点 … 90-99 环 12 点、第 100 环 13 点 → 合计正好 760 点。
+   修炼点存在马真人处，170 修炼点 = 1 个修炼果（也可直接换召唤兽修炼经验）。与积分无关，只看环数。===== */
+const XIU_PER_FRUIT = 170;
+const XIU_TOTAL = 760;
+function xiuPointAt(ring){
+  ring = Math.floor(Number(ring) || 0);
+  if (ring < 1) return 0;
+  return 3 + Math.floor(Math.min(ring, 100) / 10);
+}
+function xiuPointsOf(rings){
+  rings = Math.max(0, Math.min(100, Math.floor(Number(rings) || 0)));
+  let s = 0; for (let k = 1; k <= rings; k++) s += xiuPointAt(k);
+  return s;
+}
+function xiuFruitsOf(points){ return Math.floor(Math.max(0, Number(points) || 0) / XIU_PER_FRUIT); }
+
+/* ===== 渲染 ===== */
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function itemCounts(){
+  const cnt = {};
+  st.events.forEach(e => { if (ITEM_MAP[e.id]) cnt[e.id] = (cnt[e.id]||0) + 1; });
+  return cnt;
+}
+
+function renderItems(){
+  if (!st.prices) st.prices = normPrices(null);
+  const box = document.getElementById('items');
+  const foot = document.getElementById('itemsFoot');
+  const cnt = itemCounts();
+  /* 概率分母：只统计正分项（与积分表「总次数」一致，概率合计 100%）*/
+  let posTotal = 0;
+  ITEMS.forEach(it => { if (it.pts > 0) posTotal += (cnt[it.id] || 0); });
+
+  let sumScore = 0, sumCost = 0;
+  const rows = SCORE_ORDER.map(it => {
+    const n = cnt[it.id] || 0;
+    const sub = n * it.pts;
+    const price = Number(st.prices[it.id]) || 0;
+    const money = Math.round(n * price * 100) / 100;
+    sumScore += sub; sumCost += money;
+    const cls = it.pts >= 5 ? 'p5' : (it.pts < 0 ? 'neg' : (it.pts >= 3 ? 'p3' : 'p1'));
+    const sign = it.pts > 0 ? '+' : '';
+    const neg = it.pts < 0;
+    const pct = neg ? '—' : (posTotal > 0 ? (n / posTotal * 100).toFixed(2) + '%' : '0.00%');
+    return `<tr class="${neg ? 'negrow' : ''}" data-id="${it.id}">
+      <td class="pname" title="${esc(it.name)}${it.tip ? ' — ' + esc(it.tip) : ''}">${esc(it.name)}</td>
+      <td><div class="cntwrap">
+        <button class="btn minus" data-act="minus" data-id="${it.id}" title="减一次">−</button>
+        <input class="cnt ${n?'':'zero'}" type="number" min="0" max="999" step="1" value="${n}"
+          data-cnt="${it.id}" title="次数可直接改：输入后回车即生效" />
+        <button class="btn plus" data-act="plus" data-id="${it.id}" title="+ 记一次">＋</button>
+      </div></td>
+      <td><span class="pt ${cls}" title="单环积分">${sign}${it.pts}</span></td>
+      <td class="tot ${sub?'':'zero'}">${sub}</td>
+      <td><input class="price" type="number" min="0" step="0.5" value="${price}"
+          data-price="${it.id}" title="单价（万）：默认取区物价的类别均价，这里可直接改（只影响本轮成本，自动保存）" /></td>
+      <td class="money ${money?'':'zero'}">${money ? fmtNum(money) : '0'}</td>
+      <td class="pct">${pct}</td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = rows;
+  sumCost = Math.round(sumCost * 100) / 100;
+
+  /* 合计行：总次数 / 积分合计 / 总价合计（= 本轮物品成本）*/
+  foot.innerHTML = `<tr>
+    <td>合计</td>
+    <td>${posTotal} 次</td>
+    <td></td>
+    <td>${sumScore}</td>
+    <td></td>
+    <td>${fmtNum(sumCost)}</td>
+    <td></td>
+  </tr>`;
+  const tipEl = document.getElementById('priceSrcTip');
+  if (tipEl) tipEl.textContent = (typeof plState === 'function' && plState().zoneName)
+    ? ('来自区「' + plState().zoneName + '」') : '未选区物价 · 默认值';
+}
+
+function renderStats(){
+  const rings = ringsOf(), score = scoreOf(), level = st.level;
+  const f = forecast(level, score);
+
+  document.getElementById('sRing').textContent = rings;
+  document.getElementById('sRingSub').textContent = rings >= 100 ? '已满 100 环，可结算' : ('还剩 ' + (100 - rings) + ' 环');
+  document.getElementById('sScore').textContent = score;
+  document.getElementById('sScoreSub').textContent = '均分 ' + (rings ? (score/rings).toFixed(1) : '0.0') + ' 分/环';
+
+  document.getElementById('sGrade').textContent = score > 0 || rings > 0 ? (f.grade + ' 级') : '—';
+  document.getElementById('sGradeSub').textContent = (rings||score) ? ('X = ' + f.X) : '公式：等级/3 + 积分 − 130';
+
+  const ex = document.getElementById('sExtra');
+  ex.textContent = f.extra ? '✔ 有' : '✘ 无';
+  ex.style.color = f.extra ? 'var(--gold)' : 'var(--dim)';
+  document.getElementById('sExtraSub').textContent = f.extra ? '积分 ≥170 达成' : ('还差 ' + Math.max(0, 170 - score) + ' 分到 170');
+
+  // 奖励面板
+  document.getElementById('rwGradeVal').textContent = (rings||score) ? (f.grade + ' 级书 / 铁') : '—';
+  document.getElementById('rwGradeNote').textContent = f.note;
+  document.getElementById('rwQtyVal').textContent = f.qty + ' 个';
+  document.getElementById('rwGrade').classList.toggle('on', f.grade >= 150);
+  document.getElementById('rwQty').classList.toggle('on', f.qty > 1);
+
+  document.getElementById('rwExtraVal').textContent = f.extra ? '可出：修炼果 / 200 修炼点' + (f.extraFurniture ? ' / 3级家具图' : '') : '未达 170 分，无额外奖励';
+  document.getElementById('rwExtraNote').textContent = f.extra
+    ? '修炼果 +150 修炼经验（官方页口径）；3 级家具设计图需 X>90' + (f.extraFurniture ? '（已满足）' : '（当前不满足）')
+    : '积分低于 170 只有书/铁一项奖励（大神实测口径）';
+  document.getElementById('rwExtra').classList.toggle('on', f.extra);
+
+  // 修炼点 / 修炼果（只看环数，与积分无关）
+  const xiu = xiuPointsOf(rings), xiuFr = xiuFruitsOf(xiu);
+  document.getElementById('sXiu').textContent = xiu;
+  document.getElementById('sXiuSub').textContent = '可换 ' + xiuFr + ' 个修炼果 · 满 100 环 ' + XIU_TOTAL + ' 点';
+  document.getElementById('rwXiuVal').textContent = (rings || score) ? (xiu + ' 点 → ' + xiuFr + ' 个修炼果') : '—';
+  document.getElementById('rwXiuNote').textContent = rings
+    ? ('每环 = 3 + ⌊环比/10⌋ 点，100 环合计 760 点；马真人处 ' + XIU_PER_FRUIT + ' 点 = 1 个修炼果，余 ' +
+       (xiu % XIU_PER_FRUIT) + ' 点（还差 ' + (XIU_PER_FRUIT - (xiu % XIU_PER_FRUIT)) + ' 点到下一个果）')
+    : '每环 = 3 + ⌊环比/10⌋ 点，100 环合计 760 点；170 修炼点 = 1 个修炼果';
+  document.getElementById('rwXiu').classList.toggle('on', xiuFr > 0);
+
+  // 进度条：以当前等级达到 150 书铁所需积分为满
+  const tier = levelTier(level);
+  const need150 = Math.ceil(280 - tier/3);
+  const pct = Math.max(0, Math.min(100, score / need150 * 100));
+  document.getElementById('bar').style.width = pct.toFixed(1) + '%';
+  const rest = Math.max(0, need150 - score);
+  const avg = rings ? score/rings : 0;
+  document.getElementById('goal').innerHTML =
+    `满目标：<b style="color:#ffcc55">${tier} 级档拿 150 书铁需积分 ${need150}</b>` +
+    (tier !== level ? `（当前 ${level} 级 → 按上一档 ${tier} 级算）` : '') +
+    `（当前 ${score}，还差 ${rest} 分` +
+    (avg > 0 && rest > 0 ? `，按均分 ${avg.toFixed(1)} 约需 ${Math.ceil(rest/avg)} 环` : '') + `）<br>` +
+    `另：170 分 = 额外奖励门槛；X = ⌊${tier}/3 + 积分 − 130⌋ = ⌊${(tier/3).toFixed(2)} + ${score} − 130⌋ = ${f.X}`;
+
+  // 满环横幅
+  const bn = document.getElementById('banner');
+  if (rings >= 100){
+    bn.textContent = '🎉 已满 100 环！本轮最终积分 ' + score + '，预计奖励：' + f.grade + ' 级书/铁 ×' + f.qty +
+      (f.extra ? ' + 修炼果/修炼点等' : '') + '。先点「💾 保存本轮」留档，到马真人处交完任务再点「新开一轮」。';
+    bn.classList.add('show');
+  } else bn.classList.remove('show');
+}
+
+/* ===== BY 宠决策助手 =====
+   思路：把「每环积分」当独立同分布随机变量，用 DP 卷积算出「后面剩余环数能不能把积分补到 150 书铁门槛」的概率；
+   再对「交指定BY(+10) / 交垃圾BY(+5) / 不交(-20)」三种选择各算一次概率和期望收益，选期望最高的那个。
+   150 书铁门槛：need150 = ceil(280 − 等级/3)（175 级 = 222）。 */
+
+/* 单环积分的经验分布（来自 98 环统计样本：找人 42 / 60装备 8 / 60武器 5 / 70装备 5 / 70武器 6 /
+   80装备 1 / 80武器 4 / 一级家具 5 / 二级家具 5 / 垃圾BY 1 / 烹饪 7 / 三药 7 / 乐器 1 / 花 1）*/
+const PROB_SAMPLE = {
+  zhaoren:42, eq60a:8, eq60w:5, eq70a:5, eq70w:6, eq80a:1, eq80w:4,
+  jy1:5, jy2:5, bysp:1, pengren:7, sanyao:7, yueqi:1, hua:1
+};
+
+/* 历史战绩最近 N 轮：把这些轮次「实际交了什么」的 counts 合起来当经验分布（默认口径） */
+const HIST_N = 10;
+function histCounts(){
+  const rs = (Array.isArray(rounds) ? rounds : [])
+    .filter(r => r && r.counts && typeof r.counts === 'object')
+    .slice().sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0))
+    .slice(0, HIST_N);
+  const o = {}; let n = 0, ringsSum = 0;
+  rs.forEach(r => {
+    ringsSum += Number(r.rings) || 0;
+    Object.keys(r.counts).forEach(id => {
+      const it = ITEM_MAP[id]; if (!it || it.pts <= 0) return;
+      const c = Number(r.counts[id]) || 0; if (c <= 0) return;
+      o[id] = (o[id] || 0) + c; n += c;
+    });
+  });
+  return { o, n, rounds: rs.length, rings: ringsSum };
+}
+
+/* 取「一环积分」的概率分布：同积分的物品概率合并，归一化到 1
+   来源（#probSrc）：hist10 = 历史最近 10 轮实际交的物品（默认）｜ live = 本轮积分表 ｜ sample = 98 环样例
+   历史为空（还没保存过战绩）时自动退回 98 环样例，并在 hint 里说明。 */
+function ringDist(){
+  const sel = document.getElementById('probSrc');
+  const src = (sel && sel.value) || 'hist10';
+  let base = null, label = '', rounds = 0, ringsN = 0, note = '';
+  if (src === 'hist10'){
+    const h = histCounts();
+    if (h.n > 0){
+      base = h.o; rounds = h.rounds; ringsN = h.rings;
+      label = '历史最近 ' + h.rounds + ' 轮（' + h.rings + ' 环）';
+    } else {
+      note = '还没有已保存的历史战绩 → 暂用 98 环样例分布';
+    }
+  } else if (src === 'live'){
+    const cnt = itemCounts(), o = {}; let any = 0;
+    ITEMS.forEach(it => { if (it.pts > 0 && cnt[it.id]) { o[it.id] = cnt[it.id]; any += cnt[it.id]; } });
+    if (any){ base = o; label = '本轮积分表（' + any + ' 环）'; }
+    else note = '本轮还没记录任何物品 → 暂用 98 环样例分布';
+  }
+  if (!base){ base = PROB_SAMPLE; label = '样例分布（98 环）'; }
+  const m = {}; let tot = 0;
+  Object.keys(base).forEach(id => {
+    const it = ITEM_MAP[id]; if (!it) return;
+    const n = Number(base[id]) || 0; if (n <= 0) return;
+    m[it.pts] = (m[it.pts] || 0) + n; tot += n;
+  });
+  const dist = Object.keys(m).map(k => ({ pts: Number(k), p: m[k] / tot }));
+  dist.sort((a, b) => a.pts - b.pts);
+  return { dist, n: tot, src, label, rounds, rings: ringsN, note };
+}
+
+/* P(后面 rem 环的积分合计 ≥ target)：把「已达标/超出」折叠成一个吸收态做 DP */
+function probReach(rem, target, dist){
+  if (target <= 0) return 1;
+  if (rem <= 0) return 0;
+  let hi = 0; dist.forEach(d => { if (d.pts > hi) hi = d.pts; });
+  if (rem * hi < target) return 0;
+  let dp = new Float64Array(target + 1);
+  dp[0] = 1;
+  for (let r = 0; r < rem; r++){
+    const nd = new Float64Array(target + 1);
+    for (let s = 0; s <= target; s++){
+      const v = dp[s]; if (!v) continue;
+      for (let j = 0; j < dist.length; j++){
+        let ns = s + dist[j].pts;
+        if (ns > target) ns = target;
+        nd[ns] += v * dist[j].p;
+      }
+    }
+    dp = nd;
+  }
+  return dp[target];
+}
+function pctStr(p){ return (p * 100).toFixed(1) + '%'; }
+
+function renderByAdvice(){
+  const box = document.getElementById('byBody');
+  if (!box) return;
+  const rings = ringsOf(), score = scoreOf(), level = st.level;
+  const need = Math.ceil(280 - levelTier(level) / 3);
+  const rd = ringDist();
+  const bookVal = Math.max(0, Number(document.getElementById('bookVal').value) || 0);
+  const after = Math.max(0, 99 - rings);   // 当前这一环就是 BY，之后还剩的随机环数
+  const pr = st.prices || {};
+
+  if (rings >= 100){
+    box.innerHTML = '<div class="mini">已满 100 环，本轮结束（积分 ' + score + '，' +
+      forecast(level, score).grade + ' 级书/铁）。点「新开一轮」后再看本面板。</div>';
+    return;
+  }
+
+  /* 修炼点：与积分无关，跑满 100 环固定 760 点 → 4 个修炼果（170 点/个），三种选择都一样，不影响排序，
+     但计入「期望收益」的绝对值（与 盈亏统计 的智能分析口径一致） */
+  const pl0 = plState();
+  const xiuPtsFull = xiuPointsOf(100), xiuFrFull = xiuFruitsOf(xiuPtsFull);
+  const xiuValFull = Math.round(xiuFrFull * pl0.fruit * 100) / 100;
+
+  const opts = [
+    { key:'bysz',   name:'交 指定BY（+10）',  pts:10,  cost:Number(pr.bysz) || 0 },
+    { key:'bysp',   name:'交 垃圾BY（+5）',   pts:5,   cost:Number(pr.bysp) || 0 },
+    { key:'giveup', name:'不交 / 放弃（−20）', pts:-20, cost:0 },
+  ];
+  const rows = opts.map(o => {
+    const ns = score + o.pts;
+    const p150 = probReach(after, need - ns, rd.dist);
+    const p170 = probReach(after, 170 - ns, rd.dist);
+    const priced = (o.key === 'giveup') || o.cost > 0;      // 价格没填就不参与「期望收益」比较
+    const ev = priced ? p150 * bookVal - o.cost + xiuValFull : null;
+    return Object.assign({}, o, { ns, p150, p170, ev });
+  });
+  const base = rows[rows.length - 1];
+  const ranked = rows.filter(r => r.ev !== null).sort((a, b) => b.ev - a.ev);
+  const best = ranked[0];
+
+  const trs = rows.map(r => {
+    const isBest = best && r.key === best.key;
+    const d = r.p150 - base.p150;
+    const dTxt = r.key === 'giveup' ? '—' : ('<span style="color:' + (d > 0.0005 ? 'var(--green)' : 'var(--dim)') + '">' +
+      (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%</span>');
+    const costTxt = r.key === 'giveup' ? '0' : (r.cost > 0 ? fmtNum(r.cost) : '<span style="color:var(--red)">未填价</span>');
+    const evTxt = r.ev === null ? '—' : ((r.ev >= 0 ? '+' : '') + fmtNum(Math.round(r.ev)));
+    return `<tr class="${isBest ? 'best' : ''}">
+      <td>${isBest ? '⭐ ' : ''}${esc(r.name)}</td>
+      <td>${r.ns}</td>
+      <td><b>${pctStr(r.p150)}</b></td>
+      <td>${dTxt}</td>
+      <td>${pctStr(r.p170)}</td>
+      <td>${costTxt}</td>
+      <td>${evTxt}</td>
+    </tr>`;
+  }).join('');
+
+  /* 如果这环不是 BY（普通随机环）时的基准概率，方便对比 */
+  const pNorm = probReach(Math.max(0, 100 - rings), need - score, rd.dist);
+
+  let concl = '';
+  if (best){
+    if (best.key === 'giveup'){
+      concl = `<span class="no">✘ 建议：不交 / 放弃</span> —— 交了也补不够 150 分，或花费大于收益。` +
+        `（不交后期望 ${fmtNum(Math.round(best.ev))} 万最大）`;
+    } else {
+      const d = best.p150 - base.p150;
+      const per = d > 0.0005 && best.cost > 0 ? ('，约 <b>' + fmtNum(Math.round(best.cost / (d * 100))) + '</b> 万 / +1% 概率') : '';
+      concl = `<span class="go">✔ 建议：${esc(best.name)}</span> —— 150 书铁概率 ` +
+        `${pctStr(base.p150)} → <b>${pctStr(best.p150)}</b>（+${(d * 100).toFixed(1)}%），花 ${fmtNum(best.cost)} 万${per}；` +
+        `按 150 书铁 ${fmtNum(bookVal)} 万算，期望收益 <b>${best.ev >= 0 ? '+' : ''}${fmtNum(Math.round(best.ev))}</b> 万` +
+        `（不交为 ${fmtNum(Math.round(base.ev))} 万）`;
+    }
+  } else {
+    concl = '请先给「变异宝宝·垃圾 / 变异宝宝·指定」填上单价（本表单价列，或「区物价维护」），才能比较期望收益。';
+  }
+
+  box.innerHTML = `
+    <div class="mini">当前 <b style="color:#ffcc55">第 ${rings + 1} 环</b> 遇到 BY 宠 · 已有积分 <b style="color:#ffcc55">${score}</b> ·
+      ${level} 级拿 150 书铁需 <b style="color:#ffcc55">${need}</b> 分（还差 ${Math.max(0, need - score)}）·
+      之后还剩 <b style="color:#ffcc55">${after}</b> 环随机 · 本环按「随机环」算的 150 概率 = ${pctStr(pNorm)}</div>
+    <div>
+    <table class="by-tb" style="margin-top:8px">
+      <thead><tr>
+        <th>选择</th><th>积分</th><th>150概率</th><th>Δ概率</th>
+        <th>≥170</th><th>花费(万)</th><th>期望(万)</th>
+      </tr></thead>
+      <tbody>${trs}</tbody>
+    </table></div>
+    <div class="by-sum">${concl}</div>
+    <div class="mini" style="margin-top:6px">
+      口径：每环积分按「${rd.label}」的比例独立抽样（${rd.dist.map(d => (d.pts > 0 ? '+' : '') + d.pts + '分 ' + (d.p * 100).toFixed(1) + '%').join(' / ')}）${rd.note ? '（' + rd.note + '）' : ''}，
+      DP 精确卷积算出「剩余环数内积分≥门槛」的概率；积分部分不含品质不足扣分 / 交错 −15；价格取本表单价列（默认来自「区物价维护」类别均价，可改；bysp=垃圾BY、bysz=指定BY）。
+      150 书铁价值只是一个估算参数，改上面的数字即可重算。
+      <b>期望收益里已含修炼点</b>：跑满 100 环固定 ${xiuPtsFull} 点 → ${xiuFrFull} 个修炼果 × ${fmtNum(pl0.fruit)} = ${fmtNum(xiuValFull)} 万（三种选择相同，所以只在对比时加常数、不改变谁最优）。
+    </div>`;
+}
+
+/* ===== 页签切换（所有 .tabs 统一处理：data-pane 指向要显示的面板 id）===== */
+document.querySelectorAll('.tabs').forEach(bar => {
+  bar.addEventListener('click', ev => {
+    const b = ev.target.closest('.tab'); if (!b) return;
+    const id = b.dataset.pane || b.dataset.tab;
+    if (!id) return;
+    bar.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+    bar.parentElement.querySelectorAll(':scope > .tabpane').forEach(p => p.classList.toggle('on', p.id === id));
+    if (id === 'tab-hist') renderHist();
+    if (id === 'pane-pl') renderPL();
+    if (id === 'pane-st') renderStatBoard();
+    if (id === 'pane-rwlist') renderRewardList();
+    if (id === 'pane-rule') ruleHintUpdate();
+  });
+});
+
+/* 规则页签内容比一屏长：可滚动，底部贴一条"还有内容"的提示，滚到底就消失 */
+function ruleHintUpdate(){
+  const el = document.getElementById('pane-rule');
+  const hint = document.getElementById('ruleScrollHint');
+  if (!el || !hint) return;
+  hint.classList.toggle('show', (el.scrollHeight - el.scrollTop - el.clientHeight) > 8);
+}
+(function(){
+  const el = document.getElementById('pane-rule');
+  if (!el) return;
+  el.addEventListener('scroll', ruleHintUpdate);
+  const btn = document.getElementById('ruleScrollEnd');
+  if (btn) btn.addEventListener('click', ()=>{ el.scrollTop = el.scrollHeight; ruleHintUpdate(); });
+  window.addEventListener('resize', ()=>{ if (el.classList.contains('on')) ruleHintUpdate(); });
+})();
+
+/* 本轮流水：分页显示，不滚动 */
+let histPage = 0;
+const HIST_PAGE = 10;
+function renderHist(){
+  const cn = document.getElementById('histCnt');
+  if (cn) cn.textContent = st.events.length ? ('（' + st.events.length + '）') : '';
+  const h = document.getElementById('hist');
+  const all = st.events;
+  if (!all.length){ h.innerHTML = '<div class="mini">还没有记录。跑一环点一次「上交物品计数器」页里的按钮即可。</div>'; return; }
+  const pages = Math.max(1, Math.ceil(all.length / HIST_PAGE));
+  if (histPage > pages - 1) histPage = pages - 1;
+  if (histPage < 0) histPage = 0;
+  const end = all.length - histPage * HIST_PAGE;
+  const start = Math.max(0, end - HIST_PAGE);
+  const rows = [];
+  for (let i = end - 1; i >= start; i--){
+    const e = all[i];
+    const nm = e.id === 'quality' ? ('品质不足扣分' + (e.note ? '（' + e.note + '）' : '')) : (ITEM_MAP[e.id] ? ITEM_MAP[e.id].name : e.id);
+    const cls = e.pts >= 0 ? 'd' : 'n';
+    const sg = e.pts > 0 ? '+' : '';
+    rows.push(`<div class="h"><span>#${i + 1} <b>${esc(nm)}</b>${e.ring ? '' : ' <span style="color:#8a7a4a">(不计环)</span>'}</span>
+      <span class="${cls}">${sg}${e.pts}</span></div>`);
+  }
+  h.innerHTML = rows.join('') +
+    `<div class="pager"><button class="btn" data-hp="prev" ${histPage === 0 ? 'disabled' : ''}>◀ 上一页</button>
+      <span>第 ${histPage + 1} / ${pages} 页（共 ${all.length} 条，最新在前）</span>
+      <button class="btn" data-hp="next" ${histPage >= pages - 1 ? 'disabled' : ''}>下一页 ▶</button></div>`;
+  h.querySelectorAll('[data-hp]').forEach(b => b.addEventListener('click', () => {
+    histPage += (b.dataset.hp === 'next' ? 1 : -1); renderHist();
+  }));
+}
+
+/* ===== 盈亏统计板 =====
+   左边：本轮成本（积分表 Σ次数×单价 + 领取消耗）；中间：输入最终拿到的物品（名称/数量/单价）；
+   结果：收入 − 成本 = 盈亏。下面「智能分析」把「剩余环数」的积分分布用 DP 卷积算出来，
+   得到最终会落到哪个书铁档位的概率 → 期望收入 / 盈利概率（按你填的各等级书铁估价）。 */
+const GRADE_DEF = {80:3, 90:8, 100:20, 110:45, 120:90, 130:200, 140:500, 150:1500};
+/* 盈亏统计里用到的「各等级书/铁估价 + 修炼果 + 领取成本」不再在本页手填，
+   统一在「区物价维护 → 书/铁 单价」里维护（每级书、铁分开填），这里只读套用。 */
+function plSrcTxt(){
+  const p = plState();
+  return p.zoneName ? ('区物价「' + p.zoneName + '」→ 书铁·修炼果') : '未选区物价 · 默认值（可在区物价维护里改）';
+}
+function plState(){
+  if (!st.pl || typeof st.pl !== 'object') st.pl = {};
+  const p = st.pl;
+  p.base = Math.max(0, Number(p.base) || 0);
+  if (!Array.isArray(p.rewards)) p.rewards = [];
+  p.rewards = p.rewards.filter(r => r && typeof r === 'object').map(r => ({
+    name: String(r.name == null ? '奖励' : r.name),
+    qty: Math.max(0, Number(r.qty) || 0),
+    price: Math.max(0, Number(r.price) || 0),
+  }));
+  if (!p.gp || typeof p.gp !== 'object') p.gp = {};
+  Object.keys(GRADE_DEF).forEach(g => {
+    const v = Number(p.gp[g]);
+    p.gp[g] = (isFinite(v) && v >= 0) ? v : GRADE_DEF[g];
+  });
+  /* 修炼果单价：没填或填 0 都按默认 100 万（修炼点收益要靠它折算，0 会让修炼点看起来没算进去） */
+  { const fv = Number(p.fruit); p.fruit = (isFinite(fv) && fv > 0) ? fv : 100; }
+  return p;
+}
+/* 剩余 rem 环积分合计的概率分布（dp[s] = P(合计=s)） */
+function scoreSumDist(rem, dist){
+  let hi = 0; dist.forEach(d => { if (d.pts > hi) hi = d.pts; });
+  let dp = [1];
+  for (let r = 0; r < rem; r++){
+    const nd = new Float64Array(dp.length + hi);
+    for (let s = 0; s < dp.length; s++){
+      const v = dp[s]; if (!v) continue;
+      for (let j = 0; j < dist.length; j++) nd[s + dist[j].pts] += v * dist[j].p;
+    }
+    dp = nd;
+  }
+  return dp;
+}
+function renderPL(){
+  const box = document.getElementById('plBody'); if (!box) return;
+  const p = plState();
+  const spend = costOf(), totalCost = Math.round((spend + p.base) * 100) / 100;
+  const income = Math.round(p.rewards.reduce((a, r) => a + r.qty * r.price, 0) * 100) / 100;
+  /* 修炼点（与积分无关，只看环数）→ 可换修炼果数 → 折算价值（按「修炼果」单价）*/
+  const xiuPts = xiuPointsOf(ringsOf()), xiuFr = xiuFruitsOf(xiuPts);
+  const xiuVal = Math.round(xiuFr * p.fruit * 100) / 100;
+  /* 总收益 = 物品收入 + 修炼点收益；盈亏 = 总收益 − 成本 */
+  const profit = Math.round((income + xiuVal - totalCost) * 100) / 100;
+  const pcls = profit > 0 ? 'up' : (profit < 0 ? 'down' : '');
+
+  const rrows = p.rewards.length ? p.rewards.map((r, i) => `<tr>
+      <td><input class="pl-in name" data-rn="${i}" value="${esc(r.name)}" placeholder="如 150级书 / 修炼果" /></td>
+      <td><input class="pl-in num" type="number" min="0" step="1" data-rq="${i}" value="${r.qty}" /></td>
+      <td><input class="pl-in num" type="number" min="0" step="1" data-rp="${i}" value="${r.price}" /></td>
+      <td class="money ${r.qty * r.price ? '' : 'zero'}">${fmtNum(r.qty * r.price)}</td>
+      <td><button class="btn danger tiny" data-rdel="${i}" title="删除该行">✕</button></td>
+    </tr>`).join('')
+    : '<tr><td colspan="5" class="mini" style="text-align:center;padding:8px">还没有填写获得的物品 —— 点下面「按当前预测填入」或「＋ 添加一项」</td></tr>';
+
+  /* 智能分析：最终积分分布 → 各档位概率 / 期望收入 / 盈利概率 */
+  const rings = ringsOf(), score = scoreOf(), rem = Math.max(0, 100 - rings);
+  const rd = ringDist();
+  const dp = scoreSumDist(rem, rd.dist);
+  const bucket = {}; let expRev = 0, pWin = 0, pAny = 0;
+  for (let s = 0; s < dp.length; s++){
+    const pr = dp[s]; if (pr < 1e-9) continue;
+    const fin = score + s;
+    const f = forecast(st.level, fin);
+    const rev = (p.gp[f.grade] || 0) * f.qty + (f.extra ? p.fruit : 0) + xiuVal;
+    expRev += pr * rev;
+    const k = f.grade + '_' + f.qty;
+    if (!bucket[k]) bucket[k] = { grade: f.grade, qty: f.qty, prob: 0 };
+    bucket[k].prob += pr;
+    pAny += pr;
+    if (rev > totalCost) pWin += pr;
+  }
+  if (pAny > 0){ expRev /= pAny; pWin = pWin / pAny; }
+  const bars = Object.values(bucket).filter(b => b.prob > 0.0005).sort((a, b) => b.grade - a.grade || a.qty - b.qty);
+  const brows = bars.length ? bars.map(b => {
+    const rev = (p.gp[b.grade] || 0) * b.qty + xiuVal;
+    const pf = rev - totalCost;
+    return `<tr class="${pf > 0 ? 'best' : ''}">
+      <td>${b.grade} 级书/铁 ×${b.qty}</td>
+      <td>${(b.prob * 100).toFixed(1)}%</td>
+      <td>${fmtNum(rev)}</td>
+      <td style="color:${pf > 0 ? 'var(--green)' : (pf < 0 ? 'var(--red)' : 'var(--dim)')}">${pf > 0 ? '+' : ''}${fmtNum(Math.round(pf))}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="4" class="mini">已满 100 环或未开始，无随机分布</td></tr>';
+  const evAll = expRev - totalCost;
+
+  box.innerHTML = `
+    <div class="pl-kpi">
+      <div><span>本轮成本</span><b>${fmtNum(totalCost)} 万</b><i>物品 ${fmtNum(spend)} 万 + 领取 ${fmtNum(p.base)} 万</i></div>
+      <div><span>本次收入</span><b>${fmtNum(income)} 万</b><i>${p.rewards.length} 项物品（未含修炼点，见右侧修炼点收益）</i></div>
+      <div class="${pcls}"><span>${profit >= 0 ? '盈亏' : '亏损'}</span><b>${profit > 0 ? '+' : ''}${fmtNum(profit)} 万</b><i>含修炼点 · ${totalCost > 0 ? (profit / totalCost * 100).toFixed(1) + '%' : '—'}</i></div>
+      <div><span>修炼点收益</span><b>${xiuPts}</b><i>${xiuFr} 个修炼果 ≈ ${fmtNum(xiuVal)} 万（计盈亏）</i></div>
+    </div>
+
+    <div class="pl-sec">📌 估价与领取成本统一在「<a href="/prices" target="_blank" rel="noreferrer">区物价维护 → 书铁·修炼果</a>」里维护，这里只读套用
+      <span class="mini">（当前来源：${plSrcTxt()}）</span>
+    </div>
+    <div class="pl-readonly">
+      <span>领取成本 <b>${fmtNum(p.base)}</b> 万</span>
+      <span>修炼果 <b>${fmtNum(p.fruit)}</b> 万</span>
+      ${Object.keys(GRADE_DEF).map(g => `<span>${g} 级书/铁 <b>${fmtNum(p.gp[g])}</b> 万</span>`).join('')}
+      <span class="mini">（${p.zoneName ? '来自区「' + esc(p.zoneName) + '」' : '未选区物价 · 默认值'}）</span>
+    </div>
+
+    <table class="pl-tb">
+      <thead><tr><th>本次获得的物品</th><th>数量</th><th>单价(万)</th><th>小计(万)</th><th></th></tr></thead>
+      <tbody>${rrows}</tbody>
+    </table>
+    <div class="pl-act">
+      <button class="btn" id="plAuto">按当前预测填入</button>
+      <button class="btn" id="plAdd">＋ 添加一项</button>
+    </div>
+
+    <div class="pl-smart">
+      <div class="hd">🤖 智能分析（按当前 ${rings} 环 / ${score} 分，剩 ${rem} 环随机）</div>
+      <div class="pl-line">期望收入 <b>${fmtNum(Math.round(expRev))}</b> 万 ·
+        期望盈亏 <b style="color:${evAll >= 0 ? 'var(--green)' : 'var(--red)'}">${evAll >= 0 ? '+' : ''}${fmtNum(Math.round(evAll))}</b> 万 ·
+        <b style="color:${pWin >= 0.5 ? 'var(--green)' : 'var(--gold)'}">盈利概率 ${(pWin * 100).toFixed(1)}%</b></div>
+      <table class="by-tb" style="margin-top:4px">
+        <thead><tr><th>可能档位</th><th>概率</th><th>收入估值(万)</th><th>盈亏(万)</th></tr></thead>
+        <tbody>${brows}</tbody>
+      </table>
+      <div class="mini" style="margin-top:4px">口径：每环积分按「<b style="color:#ffcc55">${rd.label}</b>」独立抽样${rd.note ? '（' + rd.note + '）' : ''}，DP 卷积出剩余 ${rem} 环的积分分布 → 各书铁档位概率；收入按区物价里的「各等级书/铁估价」（书取该等级 6 部位<b>书均价</b>，书铁取 <b>(书均价+铁)÷2</b>）×数量（额外奖励按修炼果价），另加<b>修炼点收益 ${xiuFr} 个修炼果（${xiuPts} 点 ÷ ${XIU_PER_FRUIT}）× ${fmtNum(p.fruit)} = ${fmtNum(xiuVal)} 万</b>（与积分无关，固定）；成本按上面积分表合计 + 领取成本。</div>
+    </div>`;
+}
+
+/* ===== 各等级书铁概率（当前 / 遇到BY时三种选择的对比）=====
+   每环积分按 ringDist() 独立抽样，DP 卷积出「剩余环数积分合计」分布 → 每个书铁档位的概率。
+   4 种情形：现在（本环当普通随机环） / 交指定BY(+10) / 交垃圾BY(+5) / 不交(-20)。 */
+function gradeBuckets(level, baseScore, rem, dist){
+  const out = {}; let tot = 0;
+  if (rem < 0) rem = 0;
+  const dp = scoreSumDist(rem, dist);
+  for (let s = 0; s < dp.length; s++){
+    const pr = dp[s]; if (pr < 1e-12) continue;
+    const f = forecast(level, baseScore + s);
+    const k = f.grade + '_' + f.qty;
+    if (!out[k]) out[k] = { grade: f.grade, qty: f.qty, p: 0 };
+    out[k].p += pr; tot += pr;
+  }
+  if (tot > 0) Object.values(out).forEach(b => { b.p /= tot; });
+  return out;
+}
+function renderGradeDist(){
+  const box = document.getElementById('gradeDist'); if (!box) return;
+  const level = st.level, score = scoreOf(), rings = ringsOf();
+  const rd = ringDist();
+  const remNow = Math.max(0, 100 - rings);
+  const remAfter = Math.max(0, 99 - rings);
+  const done = rings >= 100;
+  const cases = [
+    { k:'now',   label:'现在（本环普通）', p: gradeBuckets(level, score, remNow, rd.dist) },
+    { k:'bysz',  label:'交 指定BY +10',   p: gradeBuckets(level, score + 10, remAfter, rd.dist) },
+    { k:'bysp',  label:'交 垃圾BY +5',    p: gradeBuckets(level, score + 5,  remAfter, rd.dist) },
+    { k:'giveup',label:'不交 −20',        p: gradeBuckets(level, score - 20, remAfter, rd.dist) },
+  ];
+  if (done){
+    const f = forecast(level, score);
+    box.innerHTML = `<div class="mini">已满 100 环，本轮已定：<b style="color:var(--gold)">${f.grade} 级书/铁 ×${f.qty}</b>（概率 100%）。</div>`;
+    return;
+  }
+  const keys = new Set();
+  cases.forEach(c => Object.keys(c.p).forEach(k => keys.add(k)));
+  const rows = [...keys].map(k => {
+    const [g, q] = k.split('_').map(Number);
+    return { grade: g, qty: q, cells: cases.map(c => c.p[k] ? c.p[k].p : 0) };
+  }).sort((a, b) => b.grade - a.grade || a.qty - b.qty).filter(r => Math.max(...r.cells) >= 0.001);
+
+  const best = cases.map(c => c.p).map(p => Math.max(0, ...Object.values(p).filter(b => b.grade === 150).map(b => b.p)));
+  const th = cases.map(c => `<th>${c.label}</th>`).join('');
+  const trs = rows.map(r => {
+    const mx = Math.max(...r.cells);
+    const tds = r.cells.map(v => `<td style="${v === mx && v > 0 ? 'color:var(--gold);font-weight:700' : (v > 0 ? '' : 'color:#4b5c74')}">${v >= 0.0005 ? (v * 100).toFixed(1) + '%' : '—'}</td>`).join('');
+    return `<tr><td>${r.grade} 级 ×${r.qty}</td>${tds}</tr>`;
+  }).join('');
+  box.innerHTML = `<table class="by-tb">
+      <thead><tr><th>书铁档位</th>${th}</tr></thead>
+      <tbody>${trs}</tbody>
+    </table>
+    <div class="mini" style="margin-top:3px">剩下 ${remNow} 环（遇到 BY 的情形按 99−环数 算后续环）：每环积分按「<b style="color:#ffcc55">${rd.label}</b>」独立抽样${rd.note ? '（' + rd.note + '）' : ''}，DP 精确卷积；当前积分 ${score} / ${level} 级。<br>
+      <span style="color:var(--dim)">分布明细：${rd.dist.map(d => (d.pts > 0 ? '+' : '') + d.pts + '分 ' + (d.p * 100).toFixed(1) + '%').join(' · ')}</span><br>
+      <b>修炼点不受积分影响</b>：这 ${remNow} 环跑完共 ${xiuPointsOf(100)} 点 → ${xiuFruitsOf(xiuPointsOf(100))} 个修炼果（170 点/个），无论落到哪一档书铁都一样。</div>`;
+}
+
+/* ===== 各等级积分门槛表（角色等级 × 书铁等级 → 所需积分）=====
+   口径：书铁等级 = ⌊角色等级/3 + 积分 − 130⌋ ⇒ 想拿 X 级书铁需要 积分 ≥ X + 130 − ⌊角色等级/3⌋ */
+/* 档位表：只列官方给的那几档；角色等级没到某一档（不在表里）**按上一档位算**，不新增行。
+   例如 172 级 → 用 170 级那一行（170 级 ★）。 */
+const REQ_LEVELS = LEVEL_TIERS;
+const REQ_GRADES = [90, 100, 110, 120, 130, 140, 150];
+function needScore(lv, grade){ return grade + 130 - Math.floor(lv / 3); }
+function renderReqTable(){
+  const box = document.getElementById('reqTable'); if (!box) return;
+  const level = st.level, score = scoreOf(), rings = ringsOf();
+  const tier = levelTier(level);          // 当前角色等级对应的"档位"（不在表里 → 上一档）
+  const levels = REQ_LEVELS.slice();      // 不再为不在表里的等级新增一行
+  const th = REQ_GRADES.map(g => `<th>${g} 级</th>`).join('');
+  const trs = levels.map(lv => {
+    const cur = lv === tier;
+    const tds = REQ_GRADES.map(g => {
+      const n = needScore(lv, g), ok = n <= score;
+      return `<td class="${ok ? 'ok' : ''}">${n}${cur && ok ? ' ✓' : ''}</td>`;
+    }).join('');
+    const lab = `${lv} 级` + (cur ? ' ★' : '') +
+      (cur && tier !== level ? ` <span class="tiernote" title="当前角色等级 ${level} 级不在档位表内 → 按上一档 ${tier} 级算">(←${level}级)</span>` : '');
+    return `<tr class="${cur ? 'cur' : ''}"><td>${lab}</td>${tds}</tr>`;
+  }).join('');
+  const nextG = REQ_GRADES.find(g => needScore(tier, g) > score);
+  const remR = Math.max(0, 100 - rings);
+  const tierTxt = tier === level ? `${level} 级` : `${level} 级（按上一档 ${tier} 级）`;
+  let tail;
+  if (nextG){
+    const nd = needScore(tier, nextG) - score;
+    tail = `当前 <b>${tierTxt} / ${score} 分</b>（${rings} 环）：下一档 <b style="color:var(--gold)">${nextG} 级书铁</b> 还差 <b>${nd}</b> 分` +
+      (remR > 0 ? `，余 ${remR} 环 → 平均每环需 <b>${(nd / remR).toFixed(2)}</b> 分` : '（已满 100 环，不再变化）');
+  } else {
+    tail = `当前 <b>${tierTxt} / ${score} 分</b>：已达本表最高档 <b style="color:var(--gold)">150 级书铁</b>（门槛 ${needScore(tier, 150)} 分）`;
+  }
+  box.innerHTML = `<table class="by-tb req-tb">
+      <thead><tr><th>等级</th>${th}</tr></thead>
+      <tbody>${trs}</tbody>
+    </table>
+    <div class="mini" style="margin-top:3px">${tail}；<b>额外奖励</b>（修炼果 / 修炼点 / 3 级家具图）另需 <b>积分 ≥ 170</b>。</div>
+    <div class="mini">★ = 当前档位（角色等级不在表内时按上一档算${tier !== level ? `：${level} 级 → ${tier} 级` : ''}）｜ <b style="color:var(--green)">绿色 ✓</b> = 当前积分已达该档 ｜ 低于 90 级书的档位为 80 级书铁 2~3 个（积分 &lt; ${needScore(tier, 90)}）｜ 想拿 150 级书铁：${tier} 级档需 <b style="color:var(--gold)">${needScore(tier, 150)}</b> 分</div>`;
+}
+
+/* 盈亏统计板：输入事件（改完即存） */
+document.getElementById('plBody').addEventListener('change', ev => {
+  const t = ev.target; if (!t.classList || !t.classList.contains('pl-in')) return;
+  const p = plState(); const d = t.dataset;
+  if (d.pl === 'base') p.base = Math.max(0, Number(t.value) || 0);
+  else if (d.gp) p.gp[d.gp] = Math.max(0, Number(t.value) || 0);
+  else if (d.fruit) p.fruit = Math.max(0, Number(t.value) || 0);
+  else if (d.rq !== undefined) p.rewards[+d.rq].qty = Math.max(0, Number(t.value) || 0);
+  else if (d.rp !== undefined) p.rewards[+d.rp].price = Math.max(0, Number(t.value) || 0);
+  else if (d.rn !== undefined) p.rewards[+d.rn].name = t.value;
+  persist(); renderPL();
+});
+document.getElementById('plBody').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const p = plState();
+  if (b.id === 'plAdd'){ p.rewards.push({ name: '', qty: 1, price: 0 }); }
+  else if (b.id === 'plAuto'){
+    const f = forecast(st.level, scoreOf());
+    const xp = xiuPointsOf(ringsOf()), xfr = xiuFruitsOf(xp);
+    p.rewards = [{ name: f.grade + ' 级书/铁', qty: f.qty, price: p.gp[f.grade] || 0 }];
+    if (f.extra) p.rewards.push({ name: '修炼果（≥170 额外奖励）', qty: 1, price: p.fruit || 0 });
+    toast('已按当前预测填入 ' + f.grade + ' 级书/铁 ×' + f.qty + (f.extra ? ' + 修炼果（≥170）' : '') +
+      (xfr ? '；修炼点 ' + xp + ' 点 = ' + xfr + ' 个修炼果已自动计入「修炼点收益」' : ''));
+  }
+  else if (b.dataset.rdel !== undefined){ p.rewards.splice(+b.dataset.rdel, 1); }
+  else return;
+  persist(); renderPL();
+});
+
+/* ===== 📈 统计图表板 =====
+   三个来源：① 历史战绩（rounds）→ 轮次盈亏/积分走势/书铁档次分布 ② 本轮流水 → 积分来源构成
+   ③ 汇总 KPI。全部用内联 SVG 手绘，无第三方库。 */
+function stKpi(label, val, cls, tip){
+  return `<div class="${cls || ''}"${tip ? ` title="${esc(label + '：' + tip)}"` : ''}><span>${label}</span><b>${val}</b></div>`;
+}
+
+function svgBarChart(vals, opt){
+  /* vals: [{v, tip}] —— 纵向柱状（支持正负，0 轴画虚线） */
+  opt = opt || {};
+  const n = vals.length;
+  if (!n) return '<div class="st-empty">暂无数据</div>';
+  const W = 520, H = opt.h || 84, padT = 8, padB = 12;
+  const max = Math.max(0, ...vals.map(d => d.v)), min = Math.min(0, ...vals.map(d => d.v));
+  const span = Math.max(max - min, 1);
+  const y = v => padT + (max - v) / span * (H - padT - padB);
+  const y0 = y(0);
+  const bw = (W - 8) / n;
+  const bars = vals.map((d, i) => {
+    const x = 4 + i * bw + bw * 0.14, w = Math.max(2, bw * 0.72);
+    const top = d.v >= 0 ? y(d.v) : y0;
+    const hh = Math.max(1, Math.abs(y(d.v) - y0));
+    const col = d.v >= 0 ? (opt.posColor || '#4fd18b') : (opt.negColor || '#ff6b6b');
+    return `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${hh.toFixed(1)}" rx="1" fill="${col}" opacity=".88"><title>${esc(d.tip || '')}</title></rect>`;
+  }).join('');
+  return `<svg class="st-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="height:${H}px">
+    <line x1="0" y1="${y0.toFixed(1)}" x2="${W}" y2="${y0.toFixed(1)}" stroke="#3a4d6b" stroke-dasharray="3 3"/>
+    ${bars}
+    <text x="4" y="${(padT - 1).toFixed(1)}" fill="#6f86a3" font-size="9">${fmtNum(Math.round(max))}</text>
+    <text x="4" y="${(H - 2).toFixed(1)}" fill="#6f86a3" font-size="9">${fmtNum(Math.round(min))}</text>
+  </svg>`;
+}
+
+function svgLineChart(vals, opt){
+  opt = opt || {};
+  const n = vals.length;
+  if (!n) return '<div class="st-empty">暂无数据</div>';
+  const W = 520, H = opt.h || 78, padT = 6, padB = 12, padL = 4, padR = 4;
+  const max = Math.max(...vals.map(d => d.v), 1), min = Math.min(...vals.map(d => d.v), 0);
+  const span = Math.max(max - min, 1);
+  const x = i => padL + (n === 1 ? (W - padL - padR) / 2 : i * (W - padL - padR) / (n - 1));
+  const y = v => padT + (max - v) / span * (H - padT - padB);
+  const pts = vals.map((d, i) => x(i).toFixed(1) + ',' + y(d.v).toFixed(1)).join(' ');
+  const dots = vals.map((d, i) =>
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(d.v).toFixed(1)}" r="2.6" fill="${opt.color || '#ffcc55'}"><title>${esc(d.tip || '')}</title></circle>`).join('');
+  return `<svg class="st-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="height:${H}px">
+    <polyline points="${pts}" fill="none" stroke="${opt.color || '#ffcc55'}" stroke-width="1.6" opacity=".85"/>
+    ${dots}
+    <text x="4" y="9" fill="#6f86a3" font-size="9">最高 ${fmtNum(Math.round(max))}</text>
+    <text x="4" y="${H - 2}" fill="#6f86a3" font-size="9">最低 ${fmtNum(Math.round(min))}</text>
+  </svg>`;
+}
+
+function renderStatBoard(){
+  const box = document.getElementById('statBody');
+  if (!box) return;
+  const rs = rounds.slice().reverse();             // 时间正序（最早→最新）
+  const n = rs.length;
+  /* 旧战绩没有 income/profit 字段（v1.7.0 之前保存的）：盈亏统计只统计「已记账」的轮次，旧轮次仍计入积分/档位分布 */
+  const hasPL = rs.filter(r => typeof r.income === 'number' && typeof r.profit === 'number');
+  const plCost = hasPL.reduce((a, r) => a + (Number(r.cost) || 0), 0);
+  const totalCost = plCost;
+  const totalIncome = hasPL.reduce((a, r) => a + (Number(r.income) || 0), 0);
+  const totalProfit = hasPL.length ? totalIncome - plCost : null;
+  const wins = hasPL.filter(r => (Number(r.profit) || 0) > 0).length;
+  const winRate = hasPL.length ? wins / hasPL.length : null;
+  const plBars = hasPL.map((r, i) => ({ v: Number(r.profit) || 0,
+    tip: '已记账第' + (i + 1) + '轮 ' + r.score + '分 / 成本' + fmtNum(r.cost || 0) + '万 / 收益' + fmtNum(r.income || 0) + '万 / 盈亏' + fmtNum(r.profit || 0) + '万' }));
+  const avgScore = n ? rs.reduce((a, r) => a + (Number(r.score) || 0), 0) / n : 0;
+  const maxScore = n ? Math.max(...rs.map(r => Number(r.score) || 0)) : 0;
+  const n150 = rs.filter(r => Number(r.grade) >= 150).length;
+  const avgRings = n ? rs.reduce((a, r) => a + (Number(r.rings) || 0), 0) / n : 0;
+  /* 修炼点（每轮 100 环固定 760 点；旧战绩没存 xiuPoints 的按 rings 反算）→ 170 点 = 1 个修炼果 */
+  const xiuOf = r => (typeof r.xiuPoints === 'number') ? r.xiuPoints : xiuPointsOf(r.rings);
+  const xiuTotal = rs.reduce((a, r) => a + xiuOf(r), 0);
+  const xiuFrTotal = xiuFruitsOf(xiuTotal);
+
+  /* 书铁档位分布 */
+  const gmap = {};
+  rs.forEach(r => { const g = Number(r.grade) || 0; if (!g) return; const k = g + '_' + (Number(r.qty) || 1);
+    if (!gmap[k]) gmap[k] = { g, q: Number(r.qty) || 1, c: 0 }; gmap[k].c++; });
+  const gdist = Object.values(gmap).sort((a, b) => b.g - a.g);
+
+  /* 本轮积分来源 */
+  const cnt = itemCounts();
+  const srcs = ITEMS.map(it => ({ name: it.name, v: (cnt[it.id] || 0) * it.pts }))
+    .filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 8);
+  const srcMax = srcs.length ? Math.max(...srcs.map(s => s.v)) : 1;
+
+  box.innerHTML = n
+    ? `<div class="st-kpi">
+        ${stKpi('累计轮数', n + ' 轮', '', '已保存的战绩条数')}
+        ${stKpi('平均积分', avgScore.toFixed(1), '', '所有已保存轮次的积分均值')}
+        ${stKpi('最高积分', maxScore, '', '已保存轮次里的最高积分')}
+        ${stKpi('150 书铁', n150 + ' 次 · ' + (n150 / n * 100).toFixed(1) + '%', '', '出 150 级书铁的轮数与占比')}
+        ${stKpi('盈利概率', winRate === null ? '—' : (winRate * 100).toFixed(0) + '%',
+                winRate === null ? '' : (winRate >= 0.5 ? 'up' : 'down'), '已记账轮次里盈利的比例')}
+        ${stKpi('累计成本', hasPL.length ? fmtNum(totalCost) + ' 万' : '—', '', '含领取成本')}
+        ${stKpi('累计收益', hasPL.length ? fmtNum(totalIncome) + ' 万' : '—', '', '物品 + 修炼点折算')}
+        ${stKpi('累计盈亏', totalProfit === null ? '—' : ((totalProfit > 0 ? '+' : '') + fmtNum(totalProfit) + ' 万'),
+                totalProfit === null ? '' : (totalProfit >= 0 ? 'up' : 'down'), '收益 − 成本')}
+        ${stKpi('累计修炼点', xiuTotal + ' 点', '', '100 环 = 760 点，170 点 = 1 个修炼果')}
+        ${stKpi('修炼果', xiuFrTotal + ' 个', '', '按 170 点/个折算；均 ' + (n ? (xiuTotal / n).toFixed(0) : 0) + ' 点/轮')}
+      </div>
+      <div class="st-card">
+        <div class="st-hd">每轮盈亏（万）<i>已记账 ${hasPL.length} 轮，绿=盈利 红=亏损</i></div>
+        ${plBars.length ? svgBarChart(plBars) : '<div class="st-empty">还没有「带收益记录」的轮次 —— 点「💾 保存本轮」时会自动记下成本与收益。</div>'}
+        <div class="st-legend"><span><i style="background:#4fd18b"></i>盈利</span><span><i style="background:#ff6b6b"></i>亏损</span>
+          ${totalProfit === null ? '' : `<span>累计 ${(totalProfit > 0 ? '+' : '') + fmtNum(totalProfit)} 万 · 平均每轮 ${fmtNum(totalProfit / hasPL.length)} 万</span>`}
+          ${hasPL.length < n ? `<span style="color:#c08a4a">（另有 ${n - hasPL.length} 轮为旧版战绩，未记收益，不计入盈亏）</span>` : ''}</div>
+      </div>
+      <div class="st-card">
+        <div class="st-hd">每轮积分走势<i>均 ${avgScore.toFixed(1)} 分 / 轮 · 平均 ${avgRings.toFixed(0)} 环</i></div>
+        ${svgLineChart(rs.map((r, i) => ({ v: Number(r.score) || 0, tip: '第' + (i + 1) + '轮 ' + r.score + ' 分 / ' + r.grade + ' 级书铁' })))}
+      </div>
+      <div class="st-card">
+        <div class="st-hd">书铁档次产出分布<i>共 ${n} 轮</i></div>
+        ${gdist.length ? gdist.map(b => {
+          const p = b.c / n * 100;
+          return `<div class="st-hb"><span class="nm">${b.g} 级 ×${b.q}</span>
+            <span class="tr"><i style="width:${Math.max(2, p).toFixed(1)}%"></i></span>
+            <span class="vv">${b.c} 次 · ${p.toFixed(0)}%</span></div>`;
+        }).join('') : '<div class="st-empty">暂无数据</div>'}
+      </div>
+      <div class="st-card">
+        <div class="st-hd">本轮（未保存）积分来源 Top${srcs.length}<i>按 次数×单环积分</i></div>
+        ${srcs.length ? srcs.map(s => `<div class="st-hb"><span class="nm">${esc(s.name)}</span>
+            <span class="tr"><i style="width:${(s.v / srcMax * 100).toFixed(1)}%"></i></span>
+            <span class="vv">${s.v} 分</span></div>`).join('') : '<div class="st-empty">本轮还没有记录</div>'}
+      </div>`
+    : `<div class="st-kpi">
+        ${stKpi('累计轮数', '0 轮')}${stKpi('平均积分', '—')}${stKpi('最高积分', '—')}${stKpi('150 书铁', '—')}${stKpi('盈利概率', '—')}
+        ${stKpi('累计成本', '—')}${stKpi('累计收益', '—')}${stKpi('累计盈亏', '—')}${stKpi('累计修炼点', '0 点')}${stKpi('修炼果', '0 个')}
+      </div>
+      <div class="st-card">
+        <div class="st-hd">本轮（未保存）积分来源 Top${srcs.length}</div>
+        ${srcs.length ? srcs.map(s => `<div class="st-hb"><span class="nm">${esc(s.name)}</span>
+            <span class="tr"><i style="width:${(s.v / srcMax * 100).toFixed(1)}%"></i></span>
+            <span class="vv">${s.v} 分</span></div>`).join('') : '<div class="st-empty">本轮还没有记录</div>'}
+      </div>
+      <div class="st-empty">还没有保存过战绩 —— 跑完 100 环点「💾 保存本轮」，之后这里会出现盈亏走势 / 积分走势 / 书铁档次分布等图表。</div>`;
+}
+
+function renderAll(){
+  document.getElementById('level').value = st.level;
+  document.getElementById('xtype').value = st.type;
+  renderItems(); renderStats(); renderByAdvice(); renderHist(); renderPL(); renderGradeDist(); renderReqTable(); renderStatBoard();
+}
+
+/* ===== 动作 ===== */
+function addEvent(id, pts, ring, note){
+  st.events.push({ id, pts: pts|0, ring: ring !== false, t: Date.now(), note: note || '' });
+  persist(); renderAll();
+}
+/* 直接把某类次数改成目标值：少了就补、多了就删该类型最近的几条（保持总分/环数同步） */
+function setCount(id, target){
+  target = Math.max(0, Math.min(999, target|0));
+  const it = ITEM_MAP[id];
+  if (!it) return false;
+  let cur = 0;
+  st.events.forEach(e => { if (e.id === id) cur++; });
+  if (target === cur) return false;
+  if (target > cur){
+    for (let k = cur; k < target; k++)
+      st.events.push({ id, pts: it.pts, ring: true, t: Date.now(), note: '手改次数' });
+  } else {
+    let del = cur - target;
+    for (let i = st.events.length - 1; i >= 0 && del > 0; i--){
+      if (st.events[i].id === id){ st.events.splice(i, 1); del--; }
+    }
+  }
+  return true;
+}
+function undo(){
+  if (!st.events.length) return toast('没有可撤销的记录');
+  st.events.pop(); persist(); renderAll(); toast('已撤销上一步');
+}
+function clearRound(){
+  if (!st.events.length) return toast('本轮没有记录');
+  if (!confirm('清空本轮全部记录？')) return;
+  st.events = []; persist(); renderAll(); toast('已清空本轮');
+}
+function newRound(){
+  if (st.events.length && !confirm('新开一轮：本轮积分清零、重新从第 1 环开始（未保存的成绩会丢失，要留档先点「💾 保存本轮」）。继续？')) return;
+  st.events = []; persist(); renderAll(); toast('已新开一轮');
+}
+
+/* ===== 保存本轮 / 历史战绩 ===== */
+let rounds = [];
+function fmtTime(ms){
+  try{
+    const d = new Date(ms);
+    const p = n => (n < 10 ? '0' : '') + n;
+    return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }catch(e){ return ''; }
+}
+function currentSnapshot(note, rewardOverride){
+  const rings = ringsOf(), score = scoreOf(), f = forecast(st.level, score);
+  const counts = {};
+  st.events.forEach(e => { counts[e.id] = (counts[e.id]||0) + 1; });
+  /* 成本 / 收益：成本 = 积分表 Σ次数×单价 + 领取成本；收益 = 弹框里填的本轮奖励（rewardOverride），
+     没给就退回盈亏统计板的「本次获得的物品」；两边都空 → 按当前预测（书铁 + 可能的修炼果）自动补一份 —— */
+  const p = plState();
+  const spend = costOf(), totalCost = Math.round((spend + p.base) * 100) / 100;
+  /* 修炼点：只看环数（100 环 = 760 点），170 点 = 1 个修炼果 */
+  const xiuPts = xiuPointsOf(rings), xiuFr = xiuFruitsOf(xiuPts);
+  let rewards = Array.isArray(rewardOverride)
+    ? rewardOverride.filter(r => r && Number(r.qty) > 0).map(r => ({ name: r.name || '奖励', qty: Number(r.qty), price: Number(r.price) || 0 }))
+    : p.rewards.filter(r => r.qty > 0).map(r => ({ name: r.name, qty: r.qty, price: r.price }));
+  let autoFilled = false;
+  if (!rewards.length) autoFilled = true;   /* 没填奖励就记「未填奖励」，不按估价（预估值）代填 */
+  const income = Math.round(rewards.reduce((a, r) => a + r.qty * r.price, 0) * 100) / 100;
+  /* 修炼点收益单独记（不塞进 rewards，避免和「修炼果」物品行重复计算）*/
+  const xiuIncome = Math.round(xiuFr * (p.fruit || 0) * 100) / 100;
+  const profit = Math.round((income + xiuIncome - totalCost) * 100) / 100;
+  return { level: st.level, type: st.type, rings, score, grade: f.grade, qty: f.qty,
+           X: f.X, extra: f.extra, note: note || '', counts,
+           xiuPoints: xiuPts, xiuFruits: xiuFr, xiuIncome,
+           cost: totalCost, spend, base: p.base, income, profit, rewards, autoFilled };
+}
+
+/* ===== 保存本轮：弹框输入本轮奖励（名称 / 数量 / 单价）===== */
+let saveRowsData = [];
+function saveDialogOpen(){
+  if (!st.events.length) return toast('本轮还没有记录，无法保存');
+  const p = plState(), f = forecast(st.level, scoreOf()), rings = ringsOf();
+  /* 打开时只带入盈亏板里你自己填过的实物奖励；不按「书铁估价」预填 —— 估价只是预估值，不能写进历史战绩 */
+  saveRowsData = p.rewards.filter(r => r.qty > 0).map(r => ({ name: r.name, qty: r.qty, price: r.price }));
+  document.getElementById('saveNoteIn').value = document.getElementById('roundNote').value.trim();
+  document.getElementById('saveMask').classList.add('show');
+  renderSaveDlg();
+  const first = document.querySelector('#saveRows input.dw-in.name');
+  if (first) setTimeout(() => { first.focus(); first.select(); }, 30);
+}
+function saveDialogClose(){ document.getElementById('saveMask').classList.remove('show'); }
+function renderSaveDlg(){
+  const rings = ringsOf(), score = scoreOf(), f = forecast(st.level, score), p = plState();
+  document.getElementById('saveSub').innerHTML =
+    `<b>${rings}</b> 环 / <b>${score}</b> 分 · 预计 <b>${f.grade} 级书/铁 ×${f.qty}</b>` +
+    (f.extra ? ' · 额外奖励资格 <b style="color:var(--green)">✓</b>' : '') +
+    ` · 成本 <b>${fmtNum(Math.round((costOf() + p.base) * 100) / 100)}</b> 万 · 修炼点 <b>${xiuPointsOf(rings)}</b> 点（${xiuFruitsOf(xiuPointsOf(rings))} 个修炼果）`;
+  document.getElementById('saveRows').innerHTML = saveRowsData.map((r, i) => `<tr>
+      <td><input class="dw-in name" data-sn="${i}" value="${esc(r.name)}" placeholder="如 130项链书 / 150铁 / 修炼果" /></td>
+      <td><input class="dw-in num" type="number" min="0" step="1" data-sq="${i}" value="${r.qty}" /></td>
+      <td><input class="dw-in num" type="number" min="0" step="1" data-sp="${i}" value="${r.price}" /></td>
+      <td class="dw-sub">${fmtNum(Math.round(r.qty * r.price * 100) / 100)}</td>
+      <td><button class="dw-x" data-sx="${i}" title="删除这一项">✕</button></td>
+    </tr>`).join('');
+  renderSaveSum();
+}
+function renderSaveSum(){
+  const rings = ringsOf(), p = plState();
+  const cost = Math.round((costOf() + p.base) * 100) / 100;
+  const income = Math.round(saveRowsData.reduce((a, r) => a + (Number(r.qty) || 0) * (Number(r.price) || 0), 0) * 100) / 100;
+  const xiuFr = xiuFruitsOf(xiuPointsOf(rings));
+  const xiuVal = Math.round(xiuFr * (p.fruit || 0) * 100) / 100;
+  const profit = Math.round((income + xiuVal - cost) * 100) / 100;
+  document.getElementById('saveSum').innerHTML =
+    `物品收入 <b>${fmtNum(income)}</b> 万 ＋ 修炼点 <b>${xiuFr}</b> 个修炼果（≈ ${fmtNum(xiuVal)} 万） − 成本 <b>${fmtNum(cost)}</b> 万` +
+    ` = <b class="${profit >= 0 ? 'up' : 'down'}">${profit >= 0 ? '盈利 +' : '亏损 '}${fmtNum(profit)}</b> 万` +
+    (saveRowsData.filter(r => Number(r.qty) > 0).length === 0 ? '<div class="mini" style="margin:4px 0 0">一项都没填 → 保存时记「未填奖励」，物品收入 0（不会用书铁估价代填）</div>' : '');
+  document.getElementById('saveWarn').textContent = rings < 100 ? `⚠ 当前只跑了 ${rings} 环（未满 100 环），确定现在保存吗？` : '';
+}
+document.getElementById('saveRows').addEventListener('input', ev => {
+  const t = ev.target; const d = t.dataset || {};
+  let i = -1;
+  if (d.sn !== undefined){ i = +d.sn; saveRowsData[i].name = t.value; }
+  else if (d.sq !== undefined){ i = +d.sq; saveRowsData[i].qty = Math.max(0, Number(t.value) || 0); }
+  else if (d.sp !== undefined){ i = +d.sp; saveRowsData[i].price = Math.max(0, Number(t.value) || 0); }
+  else return;
+  const tr = t.closest('tr');
+  if (tr){ const r = saveRowsData[i]; tr.querySelector('.dw-sub').textContent = fmtNum(Math.round(r.qty * r.price * 100) / 100); }
+  renderSaveSum();
+});
+document.getElementById('saveRows').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-sx]'); if (!b) return;
+  saveRowsData.splice(+b.dataset.sx, 1);
+  renderSaveDlg();
+});
+document.getElementById('saveAddRow').addEventListener('click', () => {
+  saveRowsData.push({ name: '', qty: 1, price: 0 });
+  renderSaveDlg();
+  const ins = document.querySelectorAll('#saveRows input.dw-in.name');
+  if (ins.length) ins[ins.length - 1].focus();
+});
+document.getElementById('saveCancel').addEventListener('click', saveDialogClose);
+document.getElementById('saveMask').addEventListener('click', ev => { if (ev.target.id === 'saveMask') saveDialogClose(); });
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && document.getElementById('saveMask').classList.contains('show')) saveDialogClose();
+});
+function saveRound(){ saveDialogOpen(); }   /* 按钮：先弹框，确认后才真正保存 */
+document.getElementById('saveConfirm').addEventListener('click', () => {
+  const rewards = saveRowsData
+    .filter(r => Number(r.qty) > 0)
+    .map(r => ({ name: String(r.name || '').trim() || '奖励', qty: Math.max(0, Number(r.qty) || 0), price: Math.max(0, Number(r.price) || 0) }));
+  const note = document.getElementById('saveNoteIn').value.trim();
+  const snap = currentSnapshot(note, rewards);
+  fetch('/api/rounds', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({round: snap})})
+    .then(r=>r.json()).then(d => {
+      if (d && d.ok){
+        rounds = d.rounds || rounds; renderRounds(); renderStatBoard();
+        renderGradeDist(); renderByAdvice(); renderPL();   /* 历史口径的概率依赖战绩，存完立刻重算 */
+        document.getElementById('roundNote').value = '';
+        saveDialogClose();
+        toast('💾 已保存战绩 #' + d.total + '：' + snap.score + ' 分 / ' + snap.grade + ' 级书铁' +
+          ' / 盈亏 ' + (snap.profit >= 0 ? '+' : '') + fmtNum(snap.profit) + ' 万' + (snap.autoFilled ? '（未填写奖励）' : ''));
+      } else toast('保存失败：' + ((d && d.message) || '未知错误'));
+    }).catch(()=>toast('保存失败：连不上本地服务（app.py 是否在运行？）'));
+});
+function loadRounds(){
+  fetch('/api/rounds').then(r=>r.json()).then(d => {
+    rounds = (d && d.rounds) || []; renderRounds(); renderStatBoard();
+    renderGradeDist(); renderByAdvice(); renderPL();       /* 历史口径的概率要等战绩加载完才能算 */
+  }).catch(()=>{});
+}
+function roundCountsLabel(cnt){
+  const parts = [];
+  ITEMS.forEach(it => { if (cnt && cnt[it.id]) parts.push(it.name + '×' + cnt[it.id]); });
+  if (cnt && cnt.quality) parts.push('品质不足扣分×' + cnt.quality);
+  return parts.join('，') || '（无明细）';
+}
+let roundsPage = 0;
+const ROUNDS_PAGE = 3;
+/* ===== 奖励列表：全部已保存战绩的 rewards 按「奖励名称」汇总，并标出是第几轮的奖励 =====
+   子页签：全部 / 按天 / 按周 / 按月 / 按年（按保存时间分桶，桶内同样按名称汇总） */
+let rwlMode = 'all';
+const RWL_MODES = [['all','全部'],['day','按天'],['week','按周'],['month','按月'],['year','按年']];
+const RWL_WK = '日一二三四五六';
+function rwlBucket(ts, mode){
+  const d = new Date(Number(ts) || 0);
+  if (isNaN(d.getTime())) return { key: 'zzzz-unknown', label: '未知时间', ord: 0 };
+  const p = n => (n < 10 ? '0' : '') + n;
+  const y = d.getFullYear(), m = p(d.getMonth() + 1), dd = p(d.getDate());
+  if (mode === 'day') return { key: `${y}-${m}-${dd}`, label: `${y}-${m}-${dd}（周${RWL_WK[d.getDay()]}）`, ord: +d };
+  if (mode === 'month') return { key: `${y}-${m}`, label: `${y} 年 ${m} 月`, ord: y * 12 + d.getMonth() };
+  if (mode === 'year') return { key: `${y}`, label: `${y} 年`, ord: y };
+  /* ISO 周：周一为一周的第一天 */
+  const t = new Date(y, d.getMonth(), d.getDate());
+  t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+  const sun = new Date(t); sun.setDate(t.getDate() + 6);
+  const th = new Date(t); th.setDate(t.getDate() + 3);        /* 本周的周四，用于定年份 */
+  const wy = th.getFullYear();
+  const wk = Math.ceil(((th - new Date(wy, 0, 1)) / 86400000 + 1) / 7);
+  return { key: `${wy}-W${p(wk)}`,
+    label: `${wy} 年第 ${wk} 周（${p(t.getMonth() + 1)}-${p(t.getDate())} ~ ${p(sun.getMonth() + 1)}-${p(sun.getDate())}）`,
+    ord: +t };
+}
+/* 轮次编号（#N）与「历史战绩」里的 #N 完全一致；多了就截断 */
+function rwlRoundsLabel(rns){
+  const u = Array.from(new Set(rns)).sort((a, b) => b - a);
+  if (!u.length) return '';
+  const head = u.slice(0, 6).map(n => '#' + n).join(' ');
+  return u.length > 6 ? head + ' … 共' + u.length + ' 轮' : head;
+}
+/* entries:[{rn,name,qty,amt}] → 一张汇总表（含「轮次」列与合计行） */
+function rwlTableHtml(entries){
+  const map = new Map();
+  let totalAmt = 0, totalQty = 0, totalLines = 0;
+  const rset = new Set();
+  entries.forEach(e => {
+    let o = map.get(e.name);
+    if (!o){ o = { name: e.name, rns: [], qty: 0, amt: 0 }; map.set(e.name, o); }
+    o.rns.push(e.rn); o.qty += e.qty; o.amt += e.amt;
+    totalAmt += e.amt; totalQty += e.qty; totalLines++; rset.add(e.rn);
+  });
+  const rows = Array.from(map.values()).sort((a, b) => (b.amt - a.amt) || (b.qty - a.qty) || a.name.localeCompare(b.name));
+  const maxAmt = Math.max(...rows.map(r => r.amt), 1);
+  return `<table class="rwl-tb">
+      <thead><tr>
+        <th>奖励名称</th><th class="rns" title="这条奖励来自第几轮战绩">轮次</th><th>数量</th>
+        <th title="金额 ÷ 数量">均价(万)</th><th>金额(万)</th><th>占比</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => {
+          const avg = r.qty > 0 ? r.amt / r.qty : 0;
+          const pct = totalAmt > 0 ? r.amt / totalAmt * 100 : 0;
+          const lb = rwlRoundsLabel(r.rns);
+          return `<tr>
+            <td class="nm">${esc(r.name)}</td>
+            <td class="rns" title="${esc(lb)}">${esc(lb)}</td>
+            <td>${fmtNum(r.qty)}</td>
+            <td>${fmtNum(avg)}</td>
+            <td class="amt">${fmtNum(r.amt)}</td>
+            <td>${pct.toFixed(1)}%<span class="rwl-bar"><i style="width:${Math.max(2, r.amt / maxAmt * 100).toFixed(1)}%"></i></span></td>
+          </tr>`;
+        }).join('')}
+        <tr class="sum">
+          <td>合计（${rows.length} 种 · ${totalLines} 条记录）</td>
+          <td class="rns">${esc(rwlRoundsLabel(Array.from(rset)))}</td>
+          <td>${fmtNum(totalQty)}</td>
+          <td>${fmtNum(totalQty > 0 ? totalAmt / totalQty : 0)}</td>
+          <td>${fmtNum(totalAmt)}</td>
+          <td>100.0%</td>
+        </tr>
+      </tbody>
+    </table>`;
+}
+/* 一组战绩的「盈亏收益汇总」：只统计有 income/profit 的已记账轮次（与统计图表口径一致） */
+function rwlPLOf(list){
+  const a = { n: (list || []).length, pl: 0, cost: 0, income: 0, xiu: 0, profit: 0, wins: 0, total: 0, avg: 0, winRate: null };
+  (list || []).forEach(r => {
+    if (typeof r.income === 'number' && typeof r.profit === 'number'){
+      a.pl++;
+      a.cost += Number(r.cost) || 0;
+      a.income += Number(r.income) || 0;
+      a.xiu += Number(r.xiuIncome) || 0;
+      a.profit += Number(r.profit) || 0;
+      if ((Number(r.profit) || 0) > 0) a.wins++;
+    }
+  });
+  a.total = a.income + a.xiu;
+  a.avg = a.pl ? a.profit / a.pl : 0;
+  a.winRate = a.pl ? a.wins / a.pl : null;
+  return a;
+}
+/* 汇总卡片（全部战绩用） */
+function rwlPLHtml(a){
+  const sgn = v => (v > 0 ? '+' : '') + fmtNum(v);
+  const cls = a.profit >= 0 ? 'win' : 'lose';
+  if (!a.pl){
+    return `<div class="rwl-pl"><div class="rwl-plh">💰 盈亏收益汇总<i>还没有「已记账」的轮次（保存时会记下成本与收益）</i></div></div>`;
+  }
+  return `<div class="rwl-pl">
+      <div class="rwl-plh">💰 盈亏收益汇总<i>已记账 ${a.pl} 轮 / 共 ${a.n} 轮${a.pl < a.n ? '（另有 ' + (a.n - a.pl) + ' 轮为旧版战绩未记收益）' : ''} · 盈亏含修炼点折算</i></div>
+      <div class="rwl-kpi k4">
+        <div><span>累计成本</span><b>${fmtNum(a.cost)} 万</b></div>
+        <div><span>物品收益</span><b>${fmtNum(a.income)} 万</b></div>
+        <div><span>修炼点收益</span><b>${fmtNum(a.xiu)} 万</b></div>
+        <div title="物品收益 + 修炼点折算"><span>累计收益</span><b>${fmtNum(a.total)} 万</b></div>
+        <div class="${cls}"><span>累计盈亏</span><b>${sgn(a.profit)} 万</b></div>
+        <div class="${cls}"><span>平均每轮盈亏</span><b>${sgn(a.avg)} 万</b></div>
+        <div><span>盈利 / 亏损轮数</span><b>${a.wins} / ${a.pl - a.wins}</b></div>
+        <div class="${a.winRate >= 0.5 ? 'win' : 'lose'}"><span>盈利概率</span><b>${(a.winRate * 100).toFixed(0)}%</b></div>
+      </div>
+    </div>`;
+}
+function renderRewardList(){
+  const box = document.getElementById('rwListBody');
+  if (!box) return;
+  const rs = rounds || [];
+  if (!rs.length){
+    box.innerHTML = '<div class="empty-rd">还没有保存过战绩。跑满 100 环点「💾 保存本轮」并填写奖励后，这里就会按奖励名称汇总。</div>';
+    return;
+  }
+  const total = rs.length;
+  const plAll = rwlPLOf(rs);
+  const plHtml = rwlPLHtml(plAll);
+  const entries = [];
+  let withRw = 0, noRw = 0;
+  rs.forEach((r, i) => {
+    const rn = total - i;                 /* 轮次：与「历史战绩」的 #N 一致（越新越大） */
+    const rw = Array.isArray(r.rewards) ? r.rewards : [];
+    if (!rw.length){ noRw++; return; }
+    withRw++;
+    rw.forEach(x => {
+      const name = (String(x.name == null ? '' : x.name).trim()) || '未命名奖励';
+      const qty = Number(x.qty) || 0;
+      const amt = qty * (Number(x.price) || 0);
+      entries.push({ rn, name, qty, amt, ts: r.savedAt || r.t || 0 });
+    });
+  });
+  /* 修炼点（固定按环数折算，不属于奖励表但一起给个口径） */
+  const xiuOf = r => (typeof r.xiuPoints === 'number') ? r.xiuPoints : xiuPointsOf(r.rings);
+  const xiuTotal = rs.reduce((a, r) => a + xiuOf(r), 0);
+  const xiuFr = xiuFruitsOf(xiuTotal);
+  const xiuInc = rs.reduce((a, r) => a + (Number(r.xiuIncome) || 0), 0);
+
+  const allQty = entries.reduce((a, e) => a + e.qty, 0);
+  const allAmt = entries.reduce((a, e) => a + e.amt, 0);
+  const nameCnt = new Set(entries.map(e => e.name)).size;
+  const kpi = `<div class="rwl-kpi">
+      <div><span>有奖励记录</span><b>${withRw} 轮</b></div>
+      <div><span>奖励种类</span><b>${nameCnt} 种</b></div>
+      <div><span>奖励件数</span><b>${fmtNum(allQty)}</b></div>
+      <div><span>奖励总额</span><b>${fmtNum(allAmt)} 万</b></div>
+      <div><span>未填写奖励</span><b>${noRw} 轮</b></div>
+    </div>`;
+  if (!entries.length){
+    box.innerHTML = kpi + plHtml + `<div class="empty-rd">这 ${noRw} 轮战绩都还没有填写奖励（保存时的弹框里可以填「名称 / 数量 / 单价」）。</div>`;
+    return;
+  }
+  const note = `<div class="rwl-note">
+      💡 只汇总你在「💾 保存本轮」弹框里<b>手工填写</b>的奖励（预估的书铁估价不会计入）。均价 = 该奖励的金额合计 ÷ 数量合计。<br>
+      💰 <b>盈亏收益汇总</b>＝已记账轮次的 成本 / 收益（物品 + 修炼点折算）/ 盈亏，与「📈 统计图表」同一口径；「按天 / 按周 / 按月 / 按年」时每个分组头下面也带该组的盈亏小计（含没填奖励的轮次）。<br>
+      🔢「轮次」列的 <b>#N</b> 就是「历史战绩」里的第 N 轮（越新越大）。${rwlMode === 'all' ? '' : '上面 5 个 KPI 始终是<b>全部战绩</b>的合计；下面按「' + (RWL_MODES.find(m => m[0] === rwlMode) || ['', ''])[1] + '」分组。<br>'}
+      ${noRw ? `（另有 ${noRw} 轮战绩没填奖励，未参与统计）<br>` : ''}
+      📜 修炼点不在奖励表里：${rs.length} 轮共 ${xiuTotal} 点 → 可换 <b>${xiuFr}</b> 个修炼果${xiuInc ? '（≈ ' + fmtNum(xiuInc) + ' 万）' : ''}。
+    </div>`;
+  if (rwlMode === 'all'){
+    box.innerHTML = kpi + plHtml + rwlTableHtml(entries) + note;
+    return;
+  }
+  /* 按天 / 按周 / 按月 / 按年：先分桶（新的在前），桶内再按名称汇总 */
+  const grp = new Map();
+  entries.forEach(e => {
+    const b = rwlBucket(e.ts, rwlMode);
+    let g = grp.get(b.key);
+    if (!g){ g = { key: b.key, label: b.label, ord: b.ord, entries: [] }; grp.set(b.key, g); }
+    g.entries.push(e);
+  });
+  /* 每个桶内「全部战绩」的盈亏汇总（也包含没填奖励的轮次），用于分组头下面那行 */
+  const plByKey = new Map();
+  rs.forEach(r => {
+    const b = rwlBucket(r.savedAt || r.t || 0, rwlMode);
+    if (!plByKey.has(b.key)) plByKey.set(b.key, []);
+    plByKey.get(b.key).push(r);
+  });
+  const groups = Array.from(grp.values()).sort((a, b) => b.ord - a.ord);
+  const html = groups.map(g => {
+    const amt = g.entries.reduce((a, e) => a + e.amt, 0);
+    const rns = g.entries.map(e => e.rn);
+    const gp = rwlPLOf(plByKey.get(g.key) || []);
+    const gpl = gp.pl ? `<div class="rwl-gpl">
+          <span>成本 <b>${fmtNum(gp.cost)}</b> 万</span>
+          <span>收益 <b>${fmtNum(gp.total)}</b> 万（物品 ${fmtNum(gp.income)} ＋ 修炼点 ${fmtNum(gp.xiu)}）</span>
+          <span class="${gp.profit >= 0 ? 'win' : 'lose'}">盈亏 <b>${gp.profit > 0 ? '+' : ''}${fmtNum(gp.profit)}</b> 万</span>
+          <span>已记账 ${gp.pl} 轮 · 盈 ${gp.wins} 亏 ${gp.pl - gp.wins} · 盈利率 ${(gp.winRate * 100).toFixed(0)}%</span>
+        </div>` : '';
+    return `<div class="rwl-grp">
+        <div class="rwl-gh"><b>${esc(g.label)}</b>
+          <span class="rns">${esc(rwlRoundsLabel(rns))}</span>
+          <span class="gamt">${fmtNum(amt)} 万</span></div>
+        ${gpl}
+        ${rwlTableHtml(g.entries)}
+      </div>`;
+  }).join('');
+  box.innerHTML = kpi + plHtml + html + note;
+}
+/* 子页签点击 */
+(function(){
+  const bar = document.getElementById('rwlSubTabs');
+  if (!bar) return;
+  bar.addEventListener('click', ev => {
+    const b = ev.target.closest('.subtab'); if (!b) return;
+    rwlMode = b.dataset.rwl || 'all';
+    bar.querySelectorAll('.subtab').forEach(x => x.classList.toggle('on', x === b));
+    renderRewardList();
+  });
+})();
+
+function renderRounds(){
+  renderRewardList();
+  const box = document.getElementById('rounds');
+  if (!box) return;
+  if (!rounds.length){ box.innerHTML = '<div class="empty-rd">还没有保存过战绩。跑满 100 环后点上面的「💾 保存本轮」就会出现在这里。</div>'; return; }
+  const total = rounds.length;
+  const pages = Math.max(1, Math.ceil(total / ROUNDS_PAGE));
+  if (roundsPage > pages - 1) roundsPage = pages - 1;
+  if (roundsPage < 0) roundsPage = 0;
+  const s = roundsPage * ROUNDS_PAGE, e = Math.min(total, s + ROUNDS_PAGE);
+  box.innerHTML = rounds.slice(s, e).map((r, k) => {
+    const c = r.counts || {};
+    const i = s + k;
+    return `<div class="rd ${r.extra ? 'hit' : ''}" data-id="${esc(r.id)}">
+      <div class="hd">
+        <span class="no">#${total - i}</span>
+        <span class="tm">${fmtTime(r.savedAt || r.t)}</span>
+        <span>${esc(r.level)}级 · ${esc(r.type)}</span>
+        <span>${r.rings} 环</span>
+        <span class="sc">${r.score} 分</span>
+        <span class="gk">${r.grade} 级书/铁 ×${r.qty}</span>
+        <span class="ex">${r.extra ? '＋额外奖励' : ''}</span>
+        <button class="btn danger del" data-del="${esc(r.id)}">删除</button>
+      </div>
+      <div class="pl2">
+        <span>成本 <b>${fmtNum(r.cost || 0)}</b> 万</span>
+        <span>物品收益 <b>${fmtNum(r.income || 0)}</b> 万</span>
+        <span>修炼点 <b>${(() => (typeof r.xiuPoints === 'number' ? r.xiuPoints : xiuPointsOf(r.rings)))()}</b>（可换 ${(() => xiuFruitsOf(typeof r.xiuPoints === 'number' ? r.xiuPoints : xiuPointsOf(r.rings)))()} 个修炼果${typeof r.xiuIncome === 'number' && r.xiuIncome ? ' ≈ ' + fmtNum(r.xiuIncome) + ' 万' : ''}）</span>
+        <span class="${(r.profit || 0) >= 0 ? 'win' : 'lose'}">盈亏(含修炼点) <b>${(r.profit || 0) > 0 ? '+' : ''}${fmtNum(r.profit || 0)}</b> 万</span>
+        ${(() => {
+          const rw = Array.isArray(r.rewards) ? r.rewards : [];
+          return rw.length ? `<span class="rwl">收益：${esc(rw.map(x => x.name + '×' + x.qty + (x.price ? '@' + x.price + '万' : '')).join('，'))}</span>`
+                           : '<span class="rwl">收益：未填写奖励（物品收入记 0）</span>';
+        })()}
+      </div>
+      ${r.note ? `<div class="nt">备注：${esc(r.note)}</div>` : ''}
+      <div class="dt"><b>上交明细：</b>${esc(roundCountsLabel(c))}</div>
+    </div>`;
+  }).join('') +
+  `<div class="pager"><button class="btn" data-rp="prev" ${roundsPage === 0 ? 'disabled' : ''}>◀ 上一页</button>
+    <span>第 ${roundsPage + 1} / ${pages} 页（共 ${total} 条）</span>
+    <button class="btn" data-rp="next" ${roundsPage >= pages - 1 ? 'disabled' : ''}>下一页 ▶</button></div>`;
+  box.querySelectorAll('[data-rp]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.rp; if (id === 'prev') roundsPage--; else roundsPage++;
+    renderRounds();
+  }));
+}
+document.getElementById('rounds').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-del]');
+  if (!b) return;
+  const id = b.dataset.del;
+  if (!confirm('删除这条战绩？删除后无法恢复。')) return;
+  fetch('/api/rounds/delete', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({id})})
+    .then(r=>r.json()).then(d => {
+      if (d && d.ok){ rounds = d.rounds || []; renderRounds(); toast('已删除该条战绩'); }
+      else toast('删除失败');
+    }).catch(()=>toast('删除失败：连不上本地服务'));
+});
+document.getElementById('saveRound').addEventListener('click', saveRound);
+
+let toastT = null;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+/* ===== 事件绑定 ===== */
+document.getElementById('items').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-act]');
+  if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.act === 'plus'){
+    const it = ITEM_MAP[id];
+    addEvent(id, it.pts, true);
+  } else if (b.dataset.act === 'minus'){
+    // 减一次：回退该类型最近一条
+    for (let i = st.events.length - 1; i >= 0; i--){
+      if (st.events[i].id === id){ st.events.splice(i, 1); break; }
+    }
+    persist(); renderAll();
+  }
+});
+
+/* 直接输入次数并回车（或失焦）生效 */
+document.getElementById('items').addEventListener('change', ev => {
+  const el = ev.target.closest ? ev.target.closest('input[data-cnt]') : null;
+  if (!el) return;
+  const id = el.dataset.cnt;
+  let v = parseInt(el.value, 10);
+  if (!v || v < 0 || isNaN(v)) v = 0;
+  if (v > 999) v = 999;
+  const before = st.events.filter(e => e.id === id).length;
+  if (setCount(id, v)){
+    persist(); renderAll();
+    toast((ITEM_MAP[id] ? ITEM_MAP[id].name : id) + '：' + before + ' → ' + v + ' 次');
+  } else {
+    el.value = v; el.classList.toggle('zero', !v);
+  }
+});
+/* 单价：默认取区物价（类别均价），这里可直接改；改完回车/失焦即生效，只影响本轮成本 */
+document.getElementById('items').addEventListener('change', ev => {
+  const el = ev.target.closest ? ev.target.closest('input[data-price]') : null;
+  if (!el) return;
+  const id = el.dataset.price;
+  let v = parseFloat(el.value);
+  if (!isFinite(v) || v < 0) v = 0;
+  if (!st.prices) st.prices = normPrices(null);
+  if (st.prices[id] === v){ el.value = v; return; }
+  st.prices[id] = v;
+  persist(); renderAll();
+  toast((ITEM_MAP[id] ? ITEM_MAP[id].name : id) + ' 本轮单价 → ' + fmtNum(v) + ' 万（区物价更新时会重新套用）');
+});
+/* 输入框里按 Esc 退出编辑，取消输入；单价按回车直接提交 */
+document.getElementById('items').addEventListener('keydown', ev => {
+  const cntEl = ev.target.closest ? ev.target.closest('input[data-cnt]') : null;
+  const prEl = ev.target.closest ? ev.target.closest('input[data-price]') : null;
+  if (cntEl && ev.key === 'Escape'){ cntEl.blur(); renderAll(); }
+  if (prEl && ev.key === 'Escape'){ prEl.blur(); renderAll(); }
+  if (prEl && ev.key === 'Enter'){ ev.preventDefault(); prEl.blur(); }
+});
+
+document.getElementById('addQuality').addEventListener('click', () => {
+  const d = parseInt(document.getElementById('qdiff').value, 10);
+  if (!d || d <= 0) return toast('请填写品质差（正整数）');
+  const pen = -Math.floor(d / 2);
+  addEvent('quality', pen, false, '差' + d + '品');
+  toast('已记录：品质差 ' + d + ' → 扣 ' + Math.floor(d/2) + ' 分（不计环）');
+});
+
+document.getElementById('undo').addEventListener('click', undo);
+document.getElementById('reset').addEventListener('click', clearRound);
+document.getElementById('newRound').addEventListener('click', newRound);
+
+document.getElementById('bookVal').addEventListener('change', () => { renderByAdvice(); });
+document.getElementById('probSrc').addEventListener('change', () => { renderByAdvice(); renderGradeDist(); });
+
+document.getElementById('level').addEventListener('change', e => {
+  let v = parseInt(e.target.value, 10);
+  if (!v || v < 65) v = 65;
+  if (v > 175) v = 175;
+  st.level = v; e.target.value = v; persist(); renderAll();
+});
+document.getElementById('xtype').addEventListener('change', e => {
+  st.type = e.target.value; persist();
+});
+/* 顶部「区物价」下拉：选一个区 → 整份套用 */
+document.getElementById('zoneSel').addEventListener('change', e => {
+  const id = e.target.value;
+  if (!id){
+    st.serverId = ''; st.zoneSnap = '';
+    persist(); toast('已取消套用区物价：成本仍按上一次套用的单价算');
+    return;
+  }
+  const z = ZONES.find(x => x.id === id);
+  if (!z){ toast('没找到这个区，请到首页「区物价维护」里看看'); return; }
+  st.serverId = z.id;
+  applyZonePrice(z);
+  persist(); renderAll();
+  toast('已套用「' + z.name + '」物价：物品单价 + 书铁估价 + 修炼果价');
+});
+
+/* ===== 启动：**服务器存档为唯一权威**（不再用"条数多者胜"的启发式，那会让上一轮的旧数据翻上来）===== */
+(function boot(){
+  loadRounds();
+  const done = () => {
+    const mig = migrate(st);
+    if (mig){ persist(); setTimeout(()=>toast('旧版未区分的环装记录 ' + mig + ' 条已归入对应「武器」，可在面板改数字纠正'), 600); }
+    renderAll();
+    document.getElementById('savedTip').textContent = '已载入存档';
+    loadZones(true);
+    startSync();
+  };
+  fetch('/api/state', {cache:'no-store'}).then(r=>r.json()).then(d => {
+    const srv = d && d.state;
+    if (srv && Array.isArray(srv.events)) applyServerState(srv);
+    else { const local = loadLocal(); if (local) applyServerState(local); }
+    done();
+  }).catch(()=>{
+    const local = loadLocal();          /* 服务器连不上才退回本地副本 */
+    if (local) applyServerState(local);
+    done();
+  });
+})();
+
+/* ===== 多标签页：数据互相同步 + 重复打开提醒 =====
+   平台每次点「打开」都会让系统浏览器新开一个标签页（桌面版走 shell.openExternal，没法复用旧标签页），
+   所以这里做三件事：① 两个标签页之间实时同步（谁保存了另一页立刻拉最新存档，不再出现"还显示上一轮"）；
+   ② **新开的那页绝不自己关掉**（以前 window.close() 让用户以为"闪退"）——留在前台当主页面；
+      旧页收到通知后只弹一条提示 + 重新拉最新数据（并闪一下标题）；
+   ③ 5 秒轮询一次 rev，跨窗口 / 跨浏览器 / 甚至网页被休眠后再回来，也能自动同步到最新。 */
+function startSync(){
+  const bar = document.getElementById('dupBar');
+  const closeBtn = document.getElementById('dupClose');
+  if (closeBtn) closeBtn.addEventListener('click', ()=>{ try{ window.close(); }catch(e){} });
+
+  if (bc) {
+    let seen = false;
+    bc.onmessage = ev => {
+      const m = ev.data || {};
+      if (m.tab === TAB_ID) return;
+      if (m.type === 'ping'){ try{ bc.postMessage({type:'pong', tab: TAB_ID}); }catch(e){} }
+      else if (m.type === 'pong'){ seen = true; }
+      else if (m.type === 'opened'){
+        /* 别处又开了一个新页：本页不关，只提示 + 同步最新数据 */
+        if (bar) bar.style.display = 'flex';
+        reloadFromServer();
+      }
+      else if (m.type === 'saved'){ if (Number(m.rev) !== stRev) reloadFromServer('已同步另一个标签页的最新数据'); }
+    };
+    bc.postMessage({type:'ping', tab: TAB_ID});
+    setTimeout(()=>{
+      if (!seen) return;
+      /* 已经有别的标签页开着：本页（新开的那页）继续留在前台，只告诉旧页"我来了" */
+      try{ bc.postMessage({type:'opened', tab: TAB_ID}); }catch(e){}
+      if (bar) bar.style.display = 'flex';
+    }, 300);
+  }
+
+  /* 切回这个标签页时再确认一次：别人（别的标签页）改过就换成最新的 */
+  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) reloadFromServer(); });
+  window.addEventListener('focus', ()=>{ reloadFromServer(); });
+  /* 轮询兜底：5 秒一次，rev 变了就自动换成最新（服务器还有存档时也能自动恢复，不会被浏览器缓存/本地旧副本卡住） */
+  setInterval(()=>{ if (!document.hidden) reloadFromServer(); }, 5000);
+  /* 区物价也在轮询里同步：在「区物价维护」里改了价，这里几秒内自动套上新价 */
+  setInterval(()=>{ if (!document.hidden) loadZones(true); }, 6000);
+}
+let _titleTimer = null;
+function flashTitle(){
+  const base = '跑宝宝环助手 · 梦幻西游召唤兽修炼计数器';
+  try{
+    document.title = '👉 本工具已开在这里 · 跑宝宝环助手';
+    clearTimeout(_titleTimer);
+    _titleTimer = setTimeout(()=>{ document.title = base; }, 5000);
+  }catch(e){}
+}
+</script>
+</body>
+</html>
+
