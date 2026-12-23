@@ -1,19 +1,23 @@
 :root{
-  --bg:#ffffff;
-  --panel:#ffffff;
-  --panel2:#f7f9fc;
-  --line:#e2e7ef;
-  --txt:#1e2733;
-  --dim:#6b7787;
-  --accent:#2f6fed;
-  --accent2:#0f9d76;
-  --warn:#b26a00;
-  --danger:#d93a3a;
+  /* 配色与 mhxy-tools 主界面（web/home.html）完全一致：深色底 + 面板 */
+  --bg:#0d1420;
+  --bg2:#121c2c;
+  --panel:#172234;
+  --panel2:#1e2b40;
+  --line:#2a3a54;
+  --txt:#e8eef8;
+  --dim:#8fa3bd;
+  --accent:#5aa9ff;
+  --accent2:#4fd18b;
+  --warn:#ffcc55;
+  --danger:#ff6b6b;
+  --gold:#ffcc55;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{
-  background:var(--bg);
+  /* 与主界面同一张底图：内嵌进主界面右侧时看不出接缝 */
+  background:radial-gradient(1200px 600px at 60% -10%,#1b2b44 0%,var(--bg) 60%);
   color:var(--txt);
   font:14px/1.55 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
   min-height:100vh;
@@ -24,11 +28,11 @@ h1,h2{margin:0}
 .top{
   display:flex;align-items:center;justify-content:space-between;gap:16px;
   padding:18px 26px;border-bottom:1px solid var(--line);
-  background:#fff;
-  position:sticky;top:0;z-index:20;box-shadow:0 1px 3px rgba(16,24,40,.04);
+  background:#121c2c;
+  position:sticky;top:0;z-index:20;
 }
 .brand{display:flex;align-items:center;gap:14px}
-/* 合并进 mhxy-tools 主服务后才显示（挂在 /fabao/ 下时能回到首页；单独跑 17399 时隐藏） */
+/* 合并进 mhxy-tools 主服务后才显示（挂在 /cbg/ 下时能回到首页；单独跑 17399 时隐藏） */
 .homeback{
   display:inline-flex;align-items:center;gap:4px;text-decoration:none;font-size:13px;
   color:var(--txt);background:var(--panel2);border:1px solid var(--line);
@@ -38,8 +42,8 @@ h1,h2{margin:0}
 .homeback[hidden]{display:none!important}
 .logo{
   width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
-  background:linear-gradient(135deg,var(--accent),#7b5cff);color:#fff;font-weight:700;font-size:20px;
-  box-shadow:0 6px 16px rgba(47,111,237,.25);
+  background:radial-gradient(circle at 30% 25%,#2c415f,#1a2739);border:1px solid var(--line);
+  color:var(--gold);font-weight:700;font-size:20px;
 }
 .top h1{font-size:17px;letter-spacing:.5px}
 .sub{margin:2px 0 0;color:var(--dim);font-size:12px}
@@ -48,19 +52,18 @@ h1,h2{margin:0}
   font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);
   background:var(--panel2);color:var(--dim);white-space:nowrap;
 }
-.badge.ok{color:#0a7d5e;border-color:#b7e6d6;background:#eaf9f3}
-.badge.bad{color:#c22b2b;border-color:#f3c7c7;background:#fdf0f0}
+.badge.ok{color:#4fd18b;border-color:#2c6b52;background:#12291f}
+.badge.bad{color:#ff8a8a;border-color:#5c2f2f;background:#2a1616}
 .badge.clickable{cursor:pointer}
-.badge.clickable:hover{filter:brightness(.97);text-decoration:underline}
+.badge.clickable:hover{filter:brightness(1.15);text-decoration:underline}
 
 /* ---------- 布局 ---------- */
 main{max-width:1340px;margin:0 auto;padding:22px 26px 60px}
 .panel{
-  background:var(--panel);
+  background:linear-gradient(180deg,var(--panel) 0%,var(--bg2) 100%);
   border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;
-  box-shadow:0 1px 2px rgba(16,24,40,.04);
 }
-.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed #eef1f6}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed #22314a}
 .row:last-child{border-bottom:0}
 .row.actions{border:0;padding-top:14px}
 .lbl{width:76px;flex:0 0 76px;color:var(--dim);font-size:13px}
@@ -71,64 +74,64 @@ main{max-width:1340px;margin:0 auto;padding:22px 26px 60px}
 /* ---------- 控件 ---------- */
 input,select,button{font-family:inherit}
 .num,.txt,select{
-  background:#fff;border:1px solid #d5dce6;color:var(--txt);
+  background:var(--panel2);border:1px solid var(--line);color:var(--txt);
   border-radius:9px;padding:8px 10px;outline:none;transition:border-color .15s,box-shadow .15s;
 }
 input.num{width:96px}
 td.num,th.num{width:auto}
 .txt{width:190px}
 select{min-width:180px}
-.num:focus,.txt:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12)}
+.num:focus,.txt:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(90,169,255,.18)}
 .ck{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px;cursor:pointer;margin-left:8px}
 .ck input{accent-color:var(--accent)}
 
-.seg{display:inline-flex;background:#f2f5fa;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
 .seg button{
   background:transparent;border:0;color:var(--dim);padding:7px 15px;border-radius:8px;
   cursor:pointer;font-size:13px;transition:.15s;
 }
-.seg button.on{background:linear-gradient(135deg,var(--accent),#3f6fe0);color:#fff;box-shadow:0 4px 10px rgba(47,111,237,.22)}
+.seg button.on{background:linear-gradient(180deg,#2f5d97,#234a7c);color:#eaf3ff;font-weight:600;border:1px solid #3c70ae}
 
 .chips{display:flex;gap:7px;flex-wrap:wrap;max-width:100%}
 .chip{
-  background:#fff;border:1px solid #d5dce6;color:var(--dim);border-radius:999px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:999px;
   padding:6px 13px;cursor:pointer;font-size:13px;transition:.15s;white-space:nowrap;
 }
-.chip:hover{border-color:#9fb4d4;color:var(--txt)}
-.chip.on{background:rgba(47,111,237,.08);border-color:var(--accent);color:#1f4fbf;font-weight:600}
+.chip:hover{border-color:#3f628f;color:var(--txt)}
+.chip.on{background:rgba(90,169,255,.16);border-color:var(--accent);color:#cfe4ff;font-weight:600}
 .chip .cnt{opacity:.65;font-size:11px;margin-left:4px}
 
 button.primary{
-  background:linear-gradient(135deg,var(--accent),#3357d6);color:#fff;border:0;
+  background:linear-gradient(180deg,#2f5d97,#234a7c);color:#eaf3ff;border:1px solid #3c70ae;
   padding:11px 30px;border-radius:11px;font-size:15px;font-weight:600;cursor:pointer;
-  box-shadow:0 6px 16px rgba(47,111,237,.22);transition:.15s;
+  transition:.15s;
 }
-button.primary:hover{transform:translateY(-1px);box-shadow:0 9px 20px rgba(47,111,237,.3)}
-button.primary:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+button.primary:hover{background:linear-gradient(180deg,#376cb0,#28538a)}
+button.primary:disabled{opacity:.45;cursor:not-allowed}
 button.ghost{
-  background:#fff;border:1px solid #d5dce6;color:var(--txt);
+  background:var(--panel2);border:1px solid var(--line);color:var(--txt);
   padding:10px 20px;border-radius:11px;cursor:pointer;font-size:14px;transition:.15s;
 }
-button.ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+button.ghost:hover:not(:disabled){border-color:#3f628f;background:#22324a}
 button.ghost:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- 进度 ---------- */
-.progressPanel{border-color:#cfdcef}
+.progressPanel{border-color:#3c70ae}
 .progHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;font-size:13px}
-.bar{height:9px;background:#eef2f7;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.bar{height:9px;background:var(--panel2);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
 .barIn{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
 .stats{display:flex;gap:18px;flex-wrap:wrap;margin-top:11px;font-size:12.5px;color:var(--dim)}
 .stats b{color:var(--txt);font-weight:600}
 .errBar{
   margin-top:12px;padding:11px 14px;border-radius:10px;font-size:13px;line-height:1.6;
-  background:#fdf2f2;border:1px solid #f3c7c7;color:#b62c2c;
+  background:#2a1616;border:1px solid #5c2f2f;color:#ff9b9b;
 }
-.errBar b{color:#a01f1f}
+.errBar b{color:#ffb3b3}
 .logBox{margin-top:12px}
 .logBox summary{cursor:pointer;color:var(--dim);font-size:12.5px;outline:none}
 .logBox pre{
-  margin:9px 0 0;max-height:190px;overflow:auto;background:#f8fafc;border:1px solid var(--line);
-  border-radius:9px;padding:11px;font-size:11.5px;line-height:1.66;color:#4a5768;white-space:pre-wrap;
+  margin:9px 0 0;max-height:190px;overflow:auto;background:#0b1220;border:1px solid var(--line);
+  border-radius:9px;padding:11px;font-size:11.5px;line-height:1.66;color:#a9bcd4;white-space:pre-wrap;
 }
 
 /* ---------- 结果表 ---------- */
@@ -138,59 +141,77 @@ button.ghost:disabled{opacity:.45;cursor:not-allowed}
 .tableWrap{overflow:auto;border:1px solid var(--line);border-radius:11px;max-height:70vh}
 table{width:100%;border-collapse:collapse;font-size:13px}
 thead th{
-  position:sticky;top:0;z-index:2;background:#f4f7fb;color:var(--dim);font-weight:600;
+  position:sticky;top:0;z-index:2;background:var(--panel2);color:var(--dim);font-weight:600;
   text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none;
 }
 thead th:hover{color:var(--txt)}
 thead th.sorted{color:var(--accent)}
-tbody td{padding:10px 12px;border-bottom:1px solid #eef1f6;white-space:nowrap}
-tbody tr:hover{background:#f6f9ff}
+tbody td{padding:10px 12px;border-bottom:1px solid #22314a;white-space:nowrap}
+tbody tr:hover{background:#1b2941}
 tbody tr:last-child td{border-bottom:0}
 .right{text-align:right}
 .num{font-variant-numeric:tabular-nums}
 .w40{width:44px;color:var(--dim)}
-.price{color:#b45309;font-weight:600}
-.lv{color:#0a7d5e;font-weight:600}
-.tagEq{color:#0a7d5e;background:#eaf9f3;border:1px solid #b7e6d6;border-radius:6px;padding:2px 7px;font-size:11.5px}
+.price{color:var(--gold);font-weight:600}
+.lv{color:var(--accent2);font-weight:600}
+.tagEq{color:#4fd18b;background:rgba(79,209,139,.12);border:1px solid #2c6b52;border-radius:6px;padding:2px 7px;font-size:11.5px}
 .tagBag{color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:11.5px}
 a.open{color:var(--accent);text-decoration:none}
 a.open:hover{text-decoration:underline}
 .empty{color:var(--dim);text-align:center;padding:26px 0 8px;font-size:13px}
-.foot{text-align:center;color:#8b96a6;font-size:12px;padding:10px 0 26px}
+.foot{text-align:center;color:var(--dim);font-size:12px;padding:10px 0 26px;opacity:.85}
 
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:#d3dae4;border-radius:8px}
-::-webkit-scrollbar-thumb:hover{background:#c0c9d6}
+::-webkit-scrollbar-thumb{background:#2f4463;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#3c5a80}
 ::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- 扫码登录弹框 ---------- */
-.modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:99}
+.modal{position:fixed;inset:0;background:rgba(5,10,18,.66);display:flex;align-items:center;justify-content:center;z-index:99}
 .modal[hidden]{display:none}
-.modalBox{width:374px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(16,24,40,.24);overflow:hidden}
-.modalHead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);font-size:15px}
+.modalBox{width:374px;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden}
+.modalHead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
+  border-bottom:1px solid var(--line);font-size:15px}
 .modalX{background:none;border:none;color:var(--dim);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
 .modalX:hover{color:var(--txt)}
 .modalBody{padding:18px 18px 14px;text-align:center}
-.qrWrap{position:relative;width:180px;height:180px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:center}
+/* 二维码必须保持白底黑块才算得出来，这一块不跟着深色化 */
+.qrWrap{position:relative;width:180px;height:180px;margin:0 auto;background:#fff;border:1px solid var(--line);
+  border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:center}
 /* hidden 属性必须压得住组件自身的 display（.qrWrap 是 flex，不写这条 hidden 就失效） */
 [hidden]{display:none!important}
 .qrWrap img{width:160px;height:160px;display:block;image-rendering:pixelated}
-.qrMask{position:absolute;inset:10px;background:rgba(255,255,255,.96);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#41506a;font-size:12.5px}
+.qrMask{position:absolute;inset:10px;background:rgba(255,255,255,.96);border-radius:8px;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#41506a;font-size:12.5px}
 .qrMask[hidden]{display:none}
 .qrTip{margin:14px 0 6px;color:var(--dim);font-size:12.5px;line-height:1.7}
 .qrStatus{margin:6px 0 10px;font-size:12.5px;color:var(--warn);min-height:18px}
 .qrStatus.ok{color:var(--accent2)}
 .qrStatus.bad{color:var(--danger)}
-.qrStatus.warn{color:#b8730a}
+.qrStatus.warn{color:var(--warn)}
 .qrActions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.qrFoot{margin:12px 0 0;color:#8b96a6;font-size:11.5px;line-height:1.65;text-align:left}
-button.mini{background:#f6f8fb;color:var(--txt);border:1px solid #d5dce6;border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer}
-button.mini:hover{border-color:var(--accent);color:var(--accent)}
+.qrFoot{margin:12px 0 0;color:var(--dim);font-size:11.5px;line-height:1.65;text-align:left}
+button.mini{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+  padding:6px 12px;font-size:12.5px;cursor:pointer}
+button.mini:hover{border-color:#3f628f;background:#22324a}
 /* 将军令二次验证（扫码后账号开了将军令才会出现） */
-.mibaoBox{margin:10px 0 4px;padding:12px 14px;border:1px solid #d7e3ff;background:#f4f8ff;border-radius:10px;text-align:left}
-.mibaoTitle{margin:0 0 8px;font-size:12.5px;color:#2a4d8f}
+.mibaoBox{margin:10px 0 4px;padding:12px 14px;border:1px solid #2c4a6f;background:#16233a;border-radius:10px;text-align:left}
+.mibaoTitle{margin:0 0 8px;font-size:12.5px;color:#9fc3f5}
 .mibaoRow{display:flex;gap:8px;align-items:center}
 .mibaoInput{flex:1;min-width:0;padding:8px 10px;font-size:15px;letter-spacing:4px;text-align:center;
-  border:1px solid #c9d6ea;border-radius:8px;background:#fff;color:var(--txt);outline:none}
-.mibaoInput:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12)}
+  border:1px solid var(--line);border-radius:8px;background:#0f1926;color:var(--txt);outline:none}
+.mibaoInput:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(90,169,255,.18)}
 .mibaoErr{margin:8px 0 0;font-size:12px;color:var(--danger)}
+
+/* ---------- 内嵌进主界面右侧（/cbg/?embed=1）----------
+   主界面已经提供了导航和标题，这里只留徽章 + 查询区，避免出现两套标题栏 */
+body.embed .brand{display:none}
+body.embed .top{
+  padding:10px 16px;background:transparent;border-bottom:1px solid var(--line);
+  box-shadow:none;position:sticky;top:0;
+}
+body.embed .badges{margin-left:auto}
+body.embed main{max-width:none;padding:12px 16px 30px}
+body.embed .foot{padding:6px 0 18px}
+body.embed .tableWrap{max-height:none}

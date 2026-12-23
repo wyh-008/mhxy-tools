@@ -845,4 +845,14 @@ function exportCsv() {
   if (API) { a.hidden = false; a.href = '/'; }
 })();
 
+/* 内嵌模式（主界面右侧 iframe 里打开：/cbg/?embed=1）
+   → 主界面已经有标题和导航，这里把重复的品牌头收掉，只留查询区 + 徽章 */
+(function initEmbed() {
+  const on = new URLSearchParams(location.search).get('embed') === '1';
+  if (!on) return;
+  document.body.classList.add('embed');
+  const a = $('homeBack');
+  if (a) a.hidden = true;
+})();
+
 boot();

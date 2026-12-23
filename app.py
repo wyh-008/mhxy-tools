@@ -56,7 +56,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -471,16 +471,54 @@ _CBG = {"proc": None, "port": 0, "err": ""}
 _cbg_lock = threading.Lock()
 
 
-def _cbg_probe(port):
-    """该端口上是不是「藏宝阁查询」子服务？是 → 返回它的 /api/meta，不是 → None。"""
+def _cbg_tcp(port, timeout=0.35):
+    """只做一次 TCP 连接测试：这个端口上有没有东西在听。
+
+    ⚠️ 千万别拿 urlopen 去"问"一个没人听的端口：本机实测连不通也要等 ~2 秒才超时
+    （Windows 上被拒的连接不会立刻返回），10 个候选端口串行探一遍 = 20 秒 ——
+    这正是「点藏宝阁查询要等很久才打开」的元凶（实测冷启动 24.7s）。"""
     if not port:
+        return False
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.settimeout(timeout)
+        s.connect(("127.0.0.1", int(port)))
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+
+
+def _cbg_probe(port, timeout=1.5):
+    """该端口上是不是「藏宝阁查询」子服务？是 → 返回它的 /api/meta，不是 → None。"""
+    if not port or not _cbg_tcp(port):
         return None
     try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/api/meta" % port, timeout=2.0) as r:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/meta" % port, timeout=timeout) as r:
             d = json.loads(r.read().decode("utf-8", "ignore"))
     except Exception:
         return None
     return d if isinstance(d, dict) and d.get("ok") and isinstance(d.get("areas"), list) else None
+
+
+def _cbg_live_ports(cands):
+    """并发探候选端口，返回「有人在听」的那些（整体耗时 ≈ 单次探测的 0.35 秒，不是 10×2 秒）。"""
+    live = []
+
+    def work(p):
+        if _cbg_tcp(p):
+            live.append(p)
+
+    ths = [threading.Thread(target=work, args=(p,), daemon=True) for p in cands if p]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(1.0)
+    return sorted(live)
 
 
 def _node_exe():
@@ -500,10 +538,14 @@ def _cbg_start():
     if _cbg_probe(_CBG["port"]):
         return _CBG["port"], ""
     with _cbg_lock:
-        # 已经有别的实例（比如用 启动界面.bat 单独起着）→ 直接复用，不重复起
-        cands = ([_CBG["port"]] if _CBG["port"] else []) + list(range(CBG_PORT, CBG_PORT + 10))
-        for p in cands:
-            if p and _cbg_probe(p):
+        if _CBG["port"] and _cbg_probe(_CBG["port"]):
+            return _CBG["port"], ""
+        # 已经有别的实例（比如用 启动界面.bat 单独起着）→ 直接复用，不重复起。
+        # 先并发确认端口上真有人在听（0.35s），再对活着的端口验一次 /api/meta。
+        cands = [p for p in dict.fromkeys(
+            ([_CBG["port"]] if _CBG["port"] else []) + list(range(CBG_PORT, CBG_PORT + 10))) if p]
+        for p in _cbg_live_ports(cands):
+            if _cbg_probe(p):
                 _CBG["port"] = p
                 _CBG["err"] = ""
                 return p, ""
@@ -910,6 +952,9 @@ def main():
     print(" 数据： %s" % STATE_FILE)
     print(" 停止： Ctrl+C" % ())
     print("=" * 56, flush=True)
+
+    # 预热藏宝阁子服务（后台线程，不挡主服务）：否则第一次点「藏宝阁查询」要现场等 Node 起来（≈1.3s）
+    threading.Thread(target=lambda: _cbg_start(), daemon=True).start()
 
     if args.open:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
