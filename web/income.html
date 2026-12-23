@@ -67,8 +67,12 @@
   .drow:hover{background:#1b2941;border-color:#2c4463}
   .drow.on{background:linear-gradient(90deg,#23436e,#1b2f4b);border-color:#3c70ae}
   .drow .d{font-size:13px;font-variant-numeric:tabular-nums}
-  .drow .ic{display:flex;gap:2px;margin-left:2px}
-  .drow .ic img{width:18px;height:18px;border-radius:4px;background:#0f1b2c}
+
+
+  /* 列表表头：日期 / 收益（与 .drow 同一套左右对齐） */
+  .dhd{display:flex;align-items:center;gap:8px;padding:2px 16px 6px;font-size:11.5px;color:#7d92ad;font-weight:700;
+    border-bottom:1px solid var(--line);margin:0 6px 4px}
+  .dhd .tt{margin-left:auto}
   .drow .tt{margin-left:auto;font-size:13px;font-weight:700;color:var(--money-pos);white-space:nowrap}
   .drow .tt.neg{color:var(--money-neg)}
   .drow .tt.zero{color:var(--money-zero)}
@@ -82,7 +86,9 @@
   .lv{display:none}
   .lv.on{display:block}
   .lsearch{padding:9px 10px 0}
-  .lsearch input{width:100%}
+  /* 筛选行：年份 + 月份（两个下拉，默认最新的年月） */
+  .lsearch .row{display:flex;gap:6px;align-items:center}
+  .lsearch select{flex:1 1 0;min-width:0;padding:4px 6px;font-size:12.5px}
 
   /* 左栏 · 日历（收益直接写在日期格子里，单位：万） */
   .calbox{padding:8px 8px 10px}
@@ -235,7 +241,8 @@
         </span>
       </div>
       <div class="lv on" id="lvList">
-        <div class="lsearch"><input id="q" placeholder="搜物品 / 备注" /></div>
+        <div class="lsearch"><div class="row"><select id="qy" title="按年份筛选"></select><select id="qm" title="按月份筛选"></select></div></div>
+        <div class="dhd" id="daysHead" style="display:none"><span>日期</span><span class="tt">收益</span></div>
         <div id="days"><div class="empty">还没有收益记录，点右上角「➕ 新增一天」开始记</div></div>
       </div>
       <div class="lv" id="lvCal">
@@ -310,7 +317,9 @@ let ICONS = {};       // 物品名 -> 图标地址
 let CATALOG = [];     // 区物价的物品目录（选择物品名用）
 let PRICES = {};      // 当前激活区的物品单价（万）→ 新增明细自动带出
 let CUR = null;       // 正在编辑的那一天
-let Q = '';
+let QY = '';          // 列表的年份筛选：'' = 全部年份，否则 'YYYY'
+let QM = '';          // 列表的月份筛选：'' = 全部月份，否则 '01'~'12'
+let QF = false;       // 用户是否手动改过筛选（没改过就跟着最新年月走）
 let LV = 'list';      // 左栏当前页签：list（列表）/ cal（日历）
 let CAL = {y: 0, m: 0};   // 日历当前显示的月份（m: 1~12）
 
@@ -410,27 +419,57 @@ function renderKpis(s){
   $('kDays').textContent = (s.days != null ? s.days : DAYS.length) + ' 天';
   $('kDaysSub').textContent = DAYS.length ? ('最近：' + DAYS[0].date) : '还没有记录';
 }
+/* 筛选行：年份 + 月份 两个下拉（选项 = 「全部」+ 记录里出现过的年 / 月，倒序）；
+   用户没手动改过时默认落在**最新的年月**（DAYS 按日期倒序，取第一条的 年 / 月） */
+function renderFilter(){
+  const setY = {}, setM = {};
+  DAYS.forEach(d => {
+    const s = d.date || '';
+    if (/^\d{4}-\d{2}/.test(s)){ setY[s.slice(0, 4)] = 1; setM[s.slice(5, 7)] = 1; }
+  });
+  const ys = Object.keys(setY).sort().reverse();
+  const ms = Object.keys(setM).sort().reverse();
+  const latest = (DAYS[0] && /^\d{4}-\d{2}/.test(DAYS[0].date || '')) ? DAYS[0].date : '';
+  if (!QF){                                     // 没手动改过 → 跟随最新年月
+    QY = latest ? latest.slice(0, 4) : '';
+    QM = latest ? latest.slice(5, 7) : '';
+  }
+  if (QY && !setY[QY]) QY = '';                 // 选中的年 / 月已无记录 → 回到全部
+  if (QM && !setM[QM]) QM = '';
+  const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
+  $('qy').innerHTML = opt('', '全部年份') + ys.map(y => {
+    const cnt = DAYS.filter(d => (d.date || '').slice(0, 4) === y).length;
+    return opt(y, y + ' 年（' + cnt + '天）');
+  }).join('');
+  $('qm').innerHTML = opt('', '全部月份') + ms.map(m => {
+    const cnt = DAYS.filter(d => (d.date || '').slice(5, 7) === m).length;
+    return opt(m, parseInt(m, 10) + ' 月（' + cnt + '天）');
+  }).join('');
+  $('qy').value = QY; $('qm').value = QM;
+}
 function dayMatches(d){
-  if (!Q) return true;
-  const q = Q.toLowerCase();
-  if ((d.date || '').includes(q)) return true;
-  if ((d.note || '').toLowerCase().includes(q)) return true;
-  if ((d.coinsNote || '').toLowerCase().includes(q)) return true;
-  return (d.items || []).some(it => ((it.name || '') + ' ' + (it.note || '')).toLowerCase().includes(q));
+  if (QY && (d.date || '').slice(0, 4) !== QY) return false;   // 年份筛选
+  if (QM && (d.date || '').slice(5, 7) !== QM) return false;   // 月份筛选
+  return true;   // 搜索框已去掉，只按 年份 / 月份 筛选
 }
 function renderList(){
+  renderFilter();                          // 年 / 月下拉随记录刷新（选中项保持）
   const list = DAYS.filter(dayMatches);
+  $('daysHead').style.display = list.length ? '' : 'none';   // 有记录才显示「日期 / 收益」表头
   if (!list.length){
-    $('days').innerHTML = '<div class="empty">' + (Q ? '没有匹配「' + esc(Q) + '」的记录' : '还没有收益记录，点右上角「➕ 新增一天」开始记') + '</div>';
+    const tip = (QY || QM)
+      ? ('没有匹配' + (QY ? '「' + esc(QY) + ' 年」' : '') + (QM ? '「' + parseInt(QM, 10) + ' 月」' : '') + '的记录')
+      : '还没有收益记录，点右上角「➕ 新增一天」开始记';
+    $('days').innerHTML = '<div class="empty">' + tip + '</div>';
     return;
   }
   $('days').innerHTML = list.map(d => {
-    const ics = (d.items || []).filter(it => iconSrc(it.name)).slice(0, 5)
-      .map(it => '<img src="' + iconSrc(it.name) + '" title="' + esc(it.name) + ' · 官方图标" />').join('');
+    // 列表只显示「日期 + 收益金额」，不再渲染物品图标明细
+      
     const tot = num(d.total);
     return '<div class="drow' + (CUR && CUR.date === d.date && !CUR._new ? ' on' : '') + '" data-date="' + esc(d.date) + '">' +
       '<span class="d">' + esc(d.date) + '</span>' +
-      '<span class="ic">' + ics + '</span>' +
+      
       '<span class="tt ' + moneyCls(tot) + '">' + fmt(tot) + ' 万</span></div>';
   }).join('');
 }
@@ -781,7 +820,9 @@ $('days').addEventListener('click', e => {
   CUR = clone(d); CUR._new = false;
   renderEditor();
 });
-$('q').addEventListener('input', () => { Q = $('q').value.trim(); renderList(); });
+/* 年份 / 月份筛选（搜索框已去掉）：选了就记住（QF=true），保存/删除记录后不再回落到最新年月 */
+$('qy').addEventListener('change', () => { QY = $('qy').value || ''; QF = true; renderList(); });
+$('qm').addEventListener('change', () => { QM = $('qm').value || ''; QF = true; renderList(); });
 
 /* 左栏页签切换：列表 / 日历 */
 $('lvTabs').addEventListener('click', e => {
