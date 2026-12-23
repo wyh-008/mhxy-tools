@@ -624,15 +624,18 @@ function estimatePages() {
   const bands = state.bands.size;
   if (!srv) return '';
   const pages = srv * bands * 22;
+  // 法宝/灵宝层数只能逐角色查详情：按 1 请求/角色估（每页 15 个角色 ≈ 每页再多 15 个请求）
+  const details = pages * 15;
+  const need = pages + details;
   const budget = Number(($('requestBudget') || {}).value || 400);
-  const capped = Math.min(pages, budget);
+  const capped = Math.min(need, budget);
   const sec = Math.round(capped / 1.2);
   const t = sec >= 90 ? Math.round(sec / 60) + ' 分钟' : sec + ' 秒';
   const tail = sec <= 60
     ? '✅ 可在 1 分钟内完成'
     : '⚠ 超过 1 分钟：减少档位或加价格上限（价格会下推到服务端，能大幅减少页数）';
-  const budgetNote = pages > budget ? `（需 ${pages} 页 > 预算 ${budget} 次，扫到预算即停；想扫全请调大预算）` : '';
-  return `预计约 ${capped} 页，约 ${t} · ${tail}${budgetNote}（结果实时增量刷新，不用等扫完）`;
+  const budgetNote = need > budget ? `（需 ${need} 次请求 > 预算 ${budget} 次，扫到预算即停；想扫全请把预算调到 ${Math.min(1200, need)} 以上）` : '';
+  return `预计约 ${Math.min(pages, budget)} 页 + 详情 ${Math.max(0, capped - Math.min(pages, budget))} 个角色，约 ${t} · ${tail}${budgetNote}（结果实时增量刷新，不用等扫完）`;
 }
 function updateEst() {
   const scanAll = $('ckScanAll') && $('ckScanAll').checked;
@@ -760,7 +763,7 @@ function poll() {
         state.rows = rj.rows || [];
         renderRows();
         setBusy(false);
-        if (j.state === 'done') $('progText').textContent = `扫描完成：扫过 ${j.records} 个角色，命中 ${state.rows.length} 个`;
+        if (j.state === 'done') $('progText').textContent = `扫描完成：扫过 ${j.records} 个角色${j.detailTotal ? `（法宝详情 ${j.detailDone}/${j.detailTotal}）` : ''}，命中 ${state.rows.length} 个`;
         else if (j.state === 'canceled') $('progText').textContent = `已取消（已抓 ${j.records} 个角色，命中 ${state.rows.length} 个）`;
         else {
           $('progText').textContent = '扫描出错';
@@ -776,12 +779,16 @@ function poll() {
 }
 
 function renderProgress(j) {
-  const pct = j.pagesTotal ? Math.min(100, Math.round(j.pagesDone / j.pagesTotal * 100)) : (j.shardsDone && j.shardsTotal ? Math.round(j.shardsDone / j.shardsTotal * 100) : 0);
+  let pct = j.pagesTotal ? Math.min(100, Math.round(j.pagesDone / j.pagesTotal * 100)) : (j.shardsDone && j.shardsTotal ? Math.round(j.shardsDone / j.shardsTotal * 100) : 0);
+  // 列表页翻完后进入「法宝详情」阶段：进度条改按详情完成度走
+  if (j.detailTotal && (!j.pagesTotal || j.pagesDone >= j.pagesTotal)) pct = Math.min(100, Math.round(j.detailDone / j.detailTotal * 100));
   $('barIn').style.width = pct + '%';
-  $('progText').textContent = `扫描中 ${pct}% · 分片 ${j.shardsDone}/${j.shardsTotal} · 页 ${j.pagesDone}/${j.pagesTotal}`;
+  const detailPart = j.detailTotal ? ` · 法宝详情 ${j.detailDone}/${j.detailTotal}` : '';
+  $('progText').textContent = `扫描中 ${pct}% · 分片 ${j.shardsDone}/${j.shardsTotal} · 页 ${j.pagesDone}/${j.pagesTotal}${detailPart}`;
   $('progEta').textContent = j.etaSec != null ? `预计剩余约 ${j.etaSec}s` : '';
   $('stats').innerHTML = [
     `已扫角色 <b>${j.records}</b>`,
+    j.detailTotal ? `法宝详情 <b>${j.detailDone}/${j.detailTotal}</b>` : '',
     `命中 <b>${j.hits}</b>`,
     `请求成功 <b>${j.reqOk}</b>`,
     `失败 <b>${j.reqFail}</b>`,

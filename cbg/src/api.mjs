@@ -7,7 +7,8 @@
  *  - 服务端筛选可用：server_id（单服或逗号多服）、level_min/level_max（角色等级）、price_min/price_max（单位：分）
  *  - total_pages 是真实页数；等于 100 时代表"顶格"，需按价格再切片才能取全
  *  - is_last_page 可提前结束
- *  - 每条记录自带 large_equip_desc（明文），含 "fabao":( ... ) 块，可直接解析法宝与修炼境界层数
+ *  - 【2026-12-24 实测】列表接口已不再返回 large_equip_desc（法宝描述字段整个消失），
+ *    列表里也没有任何法宝维度；法宝/灵宝层数只能从角色详情 equip_desc 解码得到（见 fetchEquipDesc）
  *  - 吞吐：并发 6~8 最优，约 1.1~1.2 请求/秒（服务端限流），并发再高无收益
  */
 import https from 'node:https';
@@ -402,6 +403,93 @@ export async function query(q, { sockets = guard.SAFE.maxConcurrency, retry = 2,
     throw lastErr;
   };
   return pool ? pool(run) : run();
+}
+
+/* ---------------- 法宝/灵宝描述：只能从「角色详情」取 ----------------
+ * 2026-12-22 起藏宝阁列表接口 recommend.py 不再返回 large_equip_desc（法宝/灵宝描述字段整个消失），
+ * 列表里也就没有任何法宝维度可用。唯一还带法宝数据的是角色详情的 equip_desc：
+ *   GET /cgi/api/get_equip_desc?client_type=web&serverid=<sid>&eid=<eid>  →  { version, equip_desc }
+ * equip_desc 形如 "@<key>@<base64>"，是藏宝阁前端 window.decode_desc 的加密格式（实测 2026-12-24）：
+ *   base64 解出后 eval 成一个字符串 d，再按 key 逐字符 XOR 回来 → 明文（含 "fabao":([pos:(["cDesc":..,"iType":..])]) 块）
+ */
+const DESC_URL_BASE = (() => {
+  try { return new URL(BASE).origin + '/cgi/api/get_equip_desc'; } catch { return 'https://xyq.cbg.163.com/cgi/api/get_equip_desc'; }
+})();
+
+/** 移植藏宝阁前端 window.decode_desc：把 "@key@base64" 密文还原成明文（非法输入原样返回） */
+export function decodeDesc(raw) {
+  let t = String(raw || '').trim();
+  if (!/^@[\s\S]*@$/.test(t)) return t;
+  t = t.replace(/^@|@$/g, '');
+  let key = '';
+  const at = t.indexOf('@');
+  if (at > 0) { key = t.slice(0, at); t = t.slice(at + 1); }
+  if (!key) return '';
+  let payload;
+  try {
+    const txt = Buffer.from(t, 'base64').toString('latin1');   // 浏览器 atob 等价：按字节取值，不按 utf8 解
+    payload = new Function('return (' + txt + ')')();
+  } catch { return ''; }
+  if (payload && typeof payload === 'object' && typeof payload.d === 'string') payload = payload.d;
+  if (typeof payload !== 'string') return '';
+  let out = '';
+  for (let i = 0; i < payload.length; i++) {
+    out += String.fromCharCode(payload.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+  }
+  return out;
+}
+
+/**
+ * 取单个角色的详情描述（含法宝/灵宝/修炼境界）。
+ * 同样走 guard（限速 + 请求预算 + 熔断），错误语义与 query() 对齐：登录失效/风控一律 fatal。
+ * @returns {Promise<string>} 解码后的明文（解析失败返回空串）
+ */
+export async function fetchEquipDesc({ serverId, eid }, { retry = 1 } = {}) {
+  const url = `${DESC_URL_BASE}?client_type=web&serverid=${encodeURIComponent(serverId)}&eid=${encodeURIComponent(eid)}`;
+  let lastErr = null;
+  for (let i = 0; i <= retry; i++) {
+    let acquired = false;
+    try {
+      await guard.acquire();
+      acquired = true;
+      const t0 = Date.now();
+      // 必须跟随跳转：接口会 307 到静态 CDN（cbg-xyq-desc.res.netease.com/.../equipdesc/<eid>.json?key1=..&key2=..）
+      const res = await fetch(url, {
+        redirect: 'follow',
+        headers: {
+          cookie: _cookie, 'user-agent': UA, referer: REFERER,
+          accept: 'application/json, text/javascript, */*; q=0.01',
+          'x-requested-with': 'XMLHttpRequest',
+        },
+      });
+      const text = await res.text();
+      if (res.status === 401 || res.status === 403) {
+        const e = new Error('详情接口拒绝（HTTP ' + res.status + '），可能登录态失效');
+        guard.onRisk('auth', '接口拒绝（HTTP ' + res.status + '）', 'HTTP_' + res.status);
+        e.fatal = true; throw e;
+      }
+      let j = null;
+      try { j = JSON.parse(text); } catch { /* 非 JSON */ }
+      if (!j) throw new Error('详情返回不是 JSON（HTTP ' + res.status + '，' + text.length + ' 字节）');
+      if (j.status != null && Number(j.status) !== 1) {
+        const msg = String(j.msg || '') + ' ' + String(j.status_code || '');
+        const e = new Error('详情接口返回异常 status=' + j.status + ' ' + msg.trim());
+        if (/SESSION_TIMEOUT|登陆过期|登录过期/.test(msg) || Number(j.status) === 2) {
+          guard.onRisk('auth', '登录态过期', j.status_code || 'SESSION_TIMEOUT');
+          e.fatal = true;
+        }
+        throw e;
+      }
+      guard.onSuccess(Date.now() - t0);
+      return decodeDesc(j.equip_desc || '');
+    } catch (e) {
+      if (e.fatal) throw e;
+      if (acquired) guard.onFail('network', e.message);
+      lastErr = e;
+      await new Promise(res => setTimeout(res, 300 * (i + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 /* ---------------- 记录归一化 ---------------- */

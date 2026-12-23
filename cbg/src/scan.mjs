@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { query, createPool, PAGE_SIZE, normalize, refreshCookie, guardStatus } from './api.mjs';
+import { query, createPool, PAGE_SIZE, normalize, parseFabaos, fetchEquipDesc, refreshCookie, guardStatus } from './api.mjs';
 import { beginBudget, endBudget, BudgetExhausted } from './guard.mjs';
 
 export const LEVEL_BANDS = [
@@ -96,6 +96,12 @@ export function createJob(opts) {
     reqFail: 0,
     records: 0,                  // 抓到的角色条数
     hits: 0,                     // 满足法宝条件的条数
+    // 详情阶段（列表接口 2026-12 起不再返回法宝描述，法宝层数只能逐个角色查详情）
+    detailTotal: 0,              // 需要查详情的候选数
+    detailDone: 0,               // 已查完（含复用缓存）
+    detailReused: 0,             // 其中复用旧缓存（没发请求）的条数
+    detailFailed: 0,             // 详情取数失败条数
+    detailTruncated: 0,          // 超过单次上限没查的候选数（>0 表示可能不全）
     truncated: 0,                // 无法再切且顶格的分片数（>0 表示可能不全）
     budgetHit: false,            // 是否因请求预算/风控被提前叫停（结果不完整）
     log: [],
@@ -121,6 +127,11 @@ export function jobPublic(job) {
     reqFail: job.reqFail,
     records: job.records,
     hits: job.hits,
+    detailTotal: job.detailTotal || 0,
+    detailDone: job.detailDone || 0,
+    detailReused: job.detailReused || 0,
+    detailFailed: job.detailFailed || 0,
+    detailTruncated: job.detailTruncated || 0,
     truncated: job.truncated || 0,
     budgetHit: !!job.budgetHit,
     log: job.log.slice(-60),
@@ -134,6 +145,12 @@ function estimateEta(job) {
   const elapsed = ((job.endedAt || Date.now()) - (job.startedAt || 0)) / 1000;
   if (!job.startedAt || elapsed <= 0.5) return null;
   const remainPages = Math.max(0, job.pagesTotal - job.pagesDone);
+  // 详情阶段：列表页翻完了，剩下的是逐角色查详情（≈ 1 请求/角色，按限速估）
+  if (remainPages === 0 && job.detailTotal > job.detailDone) {
+    const left = job.detailTotal - job.detailDone;
+    const r = guardStatus().rate || 1.2;
+    return Math.round(left / Math.max(0.5, r));
+  }
   const rate = job.pagesDone / elapsed;      // 页/秒
   if (rate <= 0 || remainPages === 0) return null;
   // 还有未探明的 shard：粗略按已探明 shard 平均页数补齐
@@ -194,6 +211,7 @@ export async function runScan(job, opts) {
       job._all.push(rec);
       if (match(rec)) {
         job.hits++;
+        rec._hit = true;
         job.results.push(rec);
       }
     }
@@ -267,6 +285,62 @@ export async function runScan(job, opts) {
     }));
   }
 
+  /**
+   * 第二阶段：法宝/灵宝详情。
+   * 2026-12-22 起藏宝阁列表接口不再返回 large_equip_desc（法宝描述字段整个消失），
+   * 列表里拿不到任何法宝/灵宝信息 → 只能对每个候选角色查一次角色详情拿 equip_desc 再解码解析。
+   * 代价：1 请求/角色（旧缓存里已有法宝数据的直接复用，不发请求）。
+   */
+  const DETAIL_CAP = 1500;        // 单次任务最多查多少个候选（防止全服扫描失控）
+  async function runDetailPhase() {
+    const cands = job._all.filter(r => !r._hit);
+    job.detailTotal = cands.length;
+    if (!cands.length) return;
+    const cached = opts.cachedFabaos instanceof Map ? opts.cachedFabaos : null;
+    const capped = cands.slice(0, DETAIL_CAP);
+    job.detailTruncated = Math.max(0, cands.length - capped.length);
+    pushLog(job, `法宝详情阶段：${cands.length} 个候选，逐个查角色详情解析法宝/灵宝层数（1 请求/角色）`
+      + (job.detailTruncated ? `；候选超过单次上限 ${DETAIL_CAP}，本次只查前 ${DETAIL_CAP} 个` : ''));
+    let idx = 0;
+    const workerCount = 2;            // 限速在 guard 里（1.2 请求/秒），2 个在途足够把管道填满
+    const work = async () => {
+      for (; ;) {
+        if (job.cancel) return;
+        const i = idx++;
+        if (i >= capped.length) return;
+        const rec = capped[i];
+        const prev = cached && cached.get(rec.eid);
+        if (prev && prev.length) {
+          rec.fabaos = prev;          // 旧缓存里已有法宝数据（接口变更前扫到的）→ 直接复用
+          job.detailReused++;
+        } else {
+          try {
+            const desc = await fetchEquipDesc({ serverId: rec.serverId, eid: rec.eid });
+            job.reqOk++;
+            rec.fabaos = desc ? parseFabaos(desc, cfg) : [];
+          } catch (e) {
+            if (e.fatal || e.code === 'BUDGET') throw e;
+            job.reqFail++; job.detailFailed++;
+            if (job.detailFailed <= 3) pushLog(job, `详情取数失败（${rec.eid}）：${e.message}`);
+          }
+        }
+        job.detailDone++;
+        if (!rec._hit && match(rec)) {
+          job.hits++;
+          rec._hit = true;
+          job.results.push(rec);
+        }
+        if (job.detailDone % 50 === 0) {
+          pushLog(job, `详情进度 ${job.detailDone}/${capped.length}（复用缓存 ${job.detailReused}，失败 ${job.detailFailed}），命中 ${job.hits}`);
+        }
+      }
+    };
+    const ws = [];
+    for (let i = 0; i < workerCount; i++) ws.push(work());
+    await Promise.all(ws);
+    pushLog(job, `法宝详情阶段完成：${job.detailDone}/${capped.length}（复用缓存 ${job.detailReused}，失败 ${job.detailFailed}），命中 ${job.hits}`);
+  }
+
   try {
     // 分片本身也并行，但控制总并发
     const runner = async () => {
@@ -280,6 +354,7 @@ export async function runScan(job, opts) {
     const workers = [];
     for (let i = 0; i < Math.max(2, Math.min(poolLimit || job.concurrency, 3)); i++) workers.push(runner());
     await Promise.all(workers);
+    if (!job.cancel && opts.detail !== false) await runDetailPhase();
     job.state = job.cancel ? 'canceled' : 'done';
   } catch (e) {
     if (e instanceof BudgetExhausted || e.code === 'BUDGET') {

@@ -373,11 +373,18 @@ const server = http.createServer(async (req, res) => {
       const priceMin = toFen(body.minPrice) ?? 0;
       const priceMax = toFen(body.maxPrice);
       setRate(Number(body.reqPerSec) || GUARD_SAFE.defaultRate);   // guard 内部强制夹到 [0.5, 2.0]/秒
+      // 详情阶段要用的旧法宝缓存：接口变更前扫到的 fabaos 直接复用，省掉重新查详情
+      const cachedFabaos = new Map();
+      for (const r of Object.values(cache.records)) {
+        if (r && r.eid && Array.isArray(r.fabaos) && r.fabaos.length) cachedFabaos.set(r.eid, r.fabaos);
+      }
       runScan(job, {
         serverIds, bands, cfg, match: matcher,
         poolLimit: safeConcurrency(body.poolLimit),                 // 强制 ≤ 4
         requestBudget: body.requestBudget,                          // guard 内部夹到 [40, 1200]
         priceMin, priceMax,
+        detail: body.detail !== false,                              // 法宝/灵宝只能逐角色查详情（默认开）
+        cachedFabaos,
       })
         .then(() => {
           // 抓到的全部记录并入缓存（供「全服」缓存查询用，可换其他法宝条件再查）

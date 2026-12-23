@@ -56,7 +56,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.12.0"
+APP_VERSION = "2.13.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()

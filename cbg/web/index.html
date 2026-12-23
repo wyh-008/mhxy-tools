@@ -78,8 +78,8 @@
         <button data-src="cache">本地缓存</button>
       </div>
       <span class="sep">请求预算</span>
-      <input type="number" id="requestBudget" class="num" value="400" min="40" max="1200" step="20"
-             title="单次扫描最多向藏宝阁发多少次请求，用完自动停（防止触发风控冻结账号）。默认 400 次 ≈ 6000 个角色" />
+      <input type="number" id="requestBudget" class="num" value="1200" min="40" max="1200" step="20"
+             title="单次扫描最多向藏宝阁发多少次请求，用完自动停（防止触发风控冻结账号）。注意：法宝/灵宝层数只能逐角色查详情，每个候选角色多 1 次请求（1 页 15 个角色 = 15 次详情），所以一页约 16 次请求" />
       <span class="hint">次（用完自动停，绝不超发）</span>
     </div>
 
