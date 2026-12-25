@@ -1189,22 +1189,53 @@ function ringDist(){
   return { dist, n: tot, src, label, rounds, rings: ringsN, note };
 }
 
-/* 上一轮（最近一次保存的战绩）的「每环积分」概率分布 —— 用来跟当前分布做涨跌对比（↑↓ 箭头） */
+/* 「上一轮跑的时候当时显示的概率」—— 用来和当前分布做涨跌对比（↑↓ 箭头）
+   口径：取最近一次保存的战绩 #N，用「它保存那一刻页面上显示的每环积分分布」当基线（不是那一轮自己交了什么）：
+   - 新保存的战绩会把当时的分布快照写进 probDist / probLabel（最准确）；
+   - 旧战绩（无快照）→ 用「它之前的那几轮（去掉它自己，最近 10 轮）」重算，等价于当时显示的 hist10；
+     之前一轮都没有 → 当时显示的就是 98 环样例分布。 */
 function lastRoundDist(){
-  const rs = (Array.isArray(rounds) ? rounds : [])
+  const all = (Array.isArray(rounds) ? rounds : [])
     .filter(r => r && r.counts && typeof r.counts === 'object')
     .slice().sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0));
-  if (!rs.length) return null;
-  const r = rs[0], m = {}; let tot = 0;
-  Object.keys(r.counts).forEach(id => {
-    const it = ITEM_MAP[id]; if (!it || it.pts <= 0) return;
-    const c = Number(r.counts[id]) || 0; if (c <= 0) return;
+  if (!all.length) return null;
+  const last = all[0], no = (Array.isArray(rounds) ? rounds : []).length;
+  const toDist = (m, tot) => Object.keys(m)
+    .filter(k => Number(m[k]) > 0)
+    .map(k => ({ pts: Number(k), p: Number(m[k]) / tot }))
+    .sort((a, b) => a.pts - b.pts);
+  /* 1) 有保存时的快照 → 直接用当时显示的分布 */
+  if (Array.isArray(last.probDist) && last.probDist.length){
+    const m = {}; let tot = 0;
+    last.probDist.forEach(d => {
+      const pts = Number(d && d.pts), p = Number(d && d.p);
+      if (!(p > 0)) return;
+      m[pts] = (m[pts] || 0) + p; tot += p;
+    });
+    if (tot > 0) return { dist: toDist(m, tot), n: tot, no, label: last.probLabel || '保存时显示的分布', snap: true };
+  }
+  /* 2) 没快照 → 用「上一轮之前」的历史重算（当时显示的就是这份） */
+  const prior = all.slice(1, 1 + HIST_N), m = {}; let tot = 0, rings = 0, used = 0;
+  prior.forEach(r => {
+    rings += Number(r.rings) || 0; used++;
+    Object.keys(r.counts).forEach(id => {
+      const it = ITEM_MAP[id]; if (!it || it.pts <= 0) return;
+      const c = Number(r.counts[id]) || 0; if (c <= 0) return;
+      m[it.pts] = (m[it.pts] || 0) + c; tot += c;
+    });
+  });
+  if (used && tot > 0){
+    return { dist: toDist(m, tot), n: rings, no, snap: false,
+             label: '历史最近 ' + used + ' 轮 / ' + rings + ' 环' };
+  }
+  /* 3) 当时还没有任何历史 → 当时显示的是 98 环样例分布 */
+  Object.keys(PROB_SAMPLE).forEach(id => {
+    const it = ITEM_MAP[id]; if (!it) return;
+    const c = Number(PROB_SAMPLE[id]) || 0; if (c <= 0) return;
     m[it.pts] = (m[it.pts] || 0) + c; tot += c;
   });
   if (!tot) return null;
-  const dist = Object.keys(m).map(k => ({ pts: Number(k), p: m[k] / tot }))
-    .sort((a, b) => a.pts - b.pts);
-  return { dist, n: tot, no: (Array.isArray(rounds) ? rounds : []).length, round: r };
+  return { dist: toDist(m, tot), n: tot, no, snap: false, label: '无历史 → 98 环样例' };
 }
 
 /* P(后面 rem 环的积分合计 ≥ target)：把「已达标/超出」折叠成一个吸收态做 DP */
@@ -1633,7 +1664,7 @@ function renderGradeDist(){
     let cmp = '';
     if (lrd){
       const q = lpMap[pt] || 0, dpp = (p - q) * 100;
-      const tip = ` title="上一轮 #${lrd.no}：${(q * 100).toFixed(1)}%"`;
+      const tip = ` title="上一轮 #${lrd.no} 当时显示：${(q * 100).toFixed(1)}%"`;
       if (Math.abs(dpp) < 0.05) cmp = ` <span style="color:#6b7a90"${tip}>→</span>`;
       else if (dpp > 0) cmp = ` <span style="color:var(--green);font-weight:700"${tip}>↑${Math.abs(dpp).toFixed(1)}</span>`;
       else cmp = ` <span style="color:var(--red);font-weight:700"${tip}>↓${Math.abs(dpp).toFixed(1)}</span>`;
@@ -1641,7 +1672,7 @@ function renderGradeDist(){
     return `<span style="white-space:nowrap;margin-right:7px">${pt > 0 ? '+' : ''}${pt} <b>${(p * 100).toFixed(1)}%</b>${cmp}</span>`;
   }).join('');
   const cmpNote = lrd
-    ? ` ｜ 箭头较上一轮 <b>#${lrd.no}</b>（${lrd.n} 环）`
+    ? ` ｜ 箭头较上一轮 <b>#${lrd.no}</b> 当时显示：<b>${lrd.label}</b>`
     : ' ｜ 还没有已保存的上一轮，暂无对比';
   box.innerHTML = `<table class="by-tb">
       <thead><tr><th>书铁档位</th>${th}</tr></thead>
@@ -1937,6 +1968,9 @@ function currentSnapshot(note, rewardOverride){
   const profit = Math.round((income + xiuIncome - totalCost) * 100) / 100;
   return { level: st.level, type: st.type, rings, score, grade: f.grade, qty: f.qty,
            X: f.X, extra: f.extra, note: note || '', counts,
+           /* 保存那一刻页面上显示的「每环积分」概率分布（快照），下一轮拿它当涨跌箭头基线 */
+           probDist: ringDist().dist.map(d => ({ pts: d.pts, p: Math.round(d.p * 1e5) / 1e5 })),
+           probLabel: ringDist().label,
            xiuPoints: xiuPts, xiuFruits: xiuFr, xiuIncome,
            cost: totalCost, spend, base: p.base, income, profit, rewards, autoFilled };
 }

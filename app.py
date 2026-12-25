@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.29.0"
+APP_VERSION = "2.30.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -1011,6 +1011,9 @@ class Handler(BaseHTTPRequestHandler):
                 "autoFilled": bool(r.get("autoFilled")),
                 "note": str(r.get("note") or "")[:120],
                 "counts": r.get("counts") if isinstance(r.get("counts"), dict) else {},
+                # 保存那一刻页面上显示的「每环积分」概率分布快照（下一轮做涨跌箭头基线）
+                "probDist": [{"pts": int(d["pts"]), "p": round(float(d.get("p") or 0), 5)} for d in (r.get("probDist") if isinstance(r.get("probDist"), list) else []) if isinstance(d, dict) and isinstance(d.get("pts"), (int, float)) and float(d.get("p") or 0) > 0],
+                "probLabel": str(r.get("probLabel") or "")[:80],
             }
             lst = load_rounds()
             lst.insert(0, rec)          # 最新的一轮排最前
