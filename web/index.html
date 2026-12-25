@@ -420,6 +420,12 @@
   .req-tb tr.cur td:first-child{color:var(--gold);font-weight:700}
   .req-tb .df{font-style:normal;color:#e08a5a;font-size:10.5px;margin-left:3px}
   .req-tb .tiernote{font-size:10.5px;font-weight:400;color:var(--dim)}
+  /* ===== 当前积分对比各等级书铁：积分差值表 ===== */
+  .gap-tb{margin-top:2px}
+  .gap-tb td{text-align:center;padding:2px 2px}
+  .gap-tb th{text-align:center;padding:2px 2px}
+  .gap-tb td:first-child,.gap-tb th:first-child{text-align:left;padding-left:2px}
+  .gap-tb td.ok{color:var(--green);font-weight:600}
   /* 中等高度窗口（<=900px，如 1080p 浏览器全屏）：适度压缩，仍保证一屏装完不出滚动条 */
   @media (max-height:900px){
     .stat{padding:3px 9px}
@@ -1522,6 +1528,51 @@ function gradeBuckets(level, baseScore, rem, dist){
   if (tot > 0) Object.values(out).forEach(b => { b.p /= tot; });
   return out;
 }
+/* ===== 当前积分 对比 各等级书铁：积分差值 =====
+   差值 = 该等级书铁所需积分 − 当前积分（档位与「积分门槛」同口径 levelTier）
+   正值 = 还差多少分；≤0 = 已达标；剩余每环需 = 差值 ÷ 剩余环数（每环普通最多 5 分，>5 需靠 BY/高质量环） */
+function gapBoardHtml(level, score, rings){
+  const tier = levelTier(level);
+  const rem = Math.max(0, 100 - rings);
+  const gs = REQ_GRADES.slice().reverse();               /* 150 → 90 */
+  let next = null, reached = 0;
+  const trs = gs.map(g => {
+    const need = needScore(tier, g), diff = need - score, ok = diff <= 0;
+    if (ok) reached++;
+    let diffTd, perTd;
+    if (ok){
+      diffTd = `<td class="ok">✓ 已达标${diff < 0 ? '（超 ' + (-diff) + ' 分）' : '（刚好够）'}</td>`;
+      perTd = '<td style="color:var(--dim)">—</td>';
+    } else {
+      diffTd = `<td style="color:var(--gold);font-weight:700">还差 ${diff} 分</td>`;
+      if (rem > 0){
+        const per = diff / rem;
+        perTd = `<td><span style="color:${per <= 5 ? '#c9d6e8' : '#e06c75'};font-weight:600">${per.toFixed(2)}</span><span style="color:var(--dim)"> 分/环</span></td>`;
+      } else {
+        perTd = '<td style="color:var(--dim)">已满 100 环</td>';
+      }
+    }
+    return `<tr><td>${g} 级书/铁</td><td>${need}</td>${diffTd}${perTd}</tr>`;
+  }).join('');
+  const n80 = needScore(tier, 90), n80b = needScore(tier, 80);
+  const nextG = REQ_GRADES.find(g => needScore(tier, g) > score);   /* 由低到高第一个还没达到的档位 */
+  if (nextG) next = { g: nextG, diff: needScore(tier, nextG) - score };
+  let tail;
+  if (next){
+    tail = `下一档 <b style="color:var(--gold)">${next.g} 级书/铁</b> 还差 <b>${next.diff}</b> 分` +
+      (rem > 0 ? `（剩 ${rem} 环 → 平均每环需 <b>${(next.diff / rem).toFixed(2)}</b> 分）` : '（已满 100 环）');
+  } else {
+    tail = `已达 <b style="color:var(--gold)">150 级书/铁</b>（门槛 ${needScore(tier, 150)} 分），超出 ${score - needScore(tier, 150)} 分`;
+  }
+  return `<div class="gd-hd" style="margin:10px 0 2px">当前积分对比各等级书铁 — 积分差值</div>
+    <table class="by-tb gap-tb">
+      <thead><tr><th>书铁等级</th><th>所需积分</th><th>积分差值</th><th>剩余每环需</th></tr></thead>
+      <tbody>${trs}</tbody>
+    </table>
+    <div class="mini" style="margin-top:3px">当前 <b>${level} 级${tier !== level ? '（按上一档 ' + tier + ' 级）' : ''} · ${score} 分 · ${rings} 环</b>，已达标 <b>${reached}/${gs.length}</b> 档 ｜ ${tail}。</div>
+    <div class="mini" style="color:var(--dim)">积分 &lt; <b>${n80}</b> 分 → 80 级书铁（${n80b}~${n80 - 1} 分 ×3 个，&lt;${n80b} 分 ×2 个）｜ 每环普通最多 +5 分，<b style="color:#e06c75">&gt;5 分/环</b> = 普通环追不上</div>`;
+}
+
 function renderGradeDist(){
   const box = document.getElementById('gradeDist'); if (!box) return;
   const level = st.level, score = scoreOf(), rings = ringsOf();
@@ -1537,7 +1588,7 @@ function renderGradeDist(){
   ];
   if (done){
     const f = forecast(level, score);
-    box.innerHTML = `<div class="mini">已满 100 环，本轮已定：<b style="color:var(--gold)">${f.grade} 级书/铁 ×${f.qty}</b>（概率 100%）。</div>`;
+    box.innerHTML = `<div class="mini">已满 100 环，本轮已定：<b style="color:var(--gold)">${f.grade} 级书/铁 ×${f.qty}</b>（概率 100%）。</div>` + gapBoardHtml(level, score, rings);
     return;
   }
   const keys = new Set();
@@ -1560,7 +1611,7 @@ function renderGradeDist(){
     </table>
     <div class="mini" style="margin-top:3px">剩下 ${remNow} 环（遇到 BY 的情形按 99−环数 算后续环）：每环积分按「<b style="color:#ffcc55">${rd.label}</b>」独立抽样${rd.note ? '（' + rd.note + '）' : ''}，DP 精确卷积；当前积分 ${score} / ${level} 级。<br>
       <span style="color:var(--dim)">分布明细：${rd.dist.map(d => (d.pts > 0 ? '+' : '') + d.pts + '分 ' + (d.p * 100).toFixed(1) + '%').join(' · ')}</span><br>
-      <b>修炼点不受积分影响</b>：这 ${remNow} 环跑完共 ${xiuPointsOf(100)} 点 → ${xiuFruitsOf(xiuPointsOf(100))} 个修炼果（170 点/个），无论落到哪一档书铁都一样。</div>`;
+      <b>修炼点不受积分影响</b>：这 ${remNow} 环跑完共 ${xiuPointsOf(100)} 点 → ${xiuFruitsOf(xiuPointsOf(100))} 个修炼果（170 点/个），无论落到哪一档书铁都一样。</div>` + gapBoardHtml(level, score, rings);
 }
 
 /* ===== 各等级积分门槛表（角色等级 × 书铁等级 → 所需积分）=====
