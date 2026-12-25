@@ -1189,6 +1189,24 @@ function ringDist(){
   return { dist, n: tot, src, label, rounds, rings: ringsN, note };
 }
 
+/* 上一轮（最近一次保存的战绩）的「每环积分」概率分布 —— 用来跟当前分布做涨跌对比（↑↓ 箭头） */
+function lastRoundDist(){
+  const rs = (Array.isArray(rounds) ? rounds : [])
+    .filter(r => r && r.counts && typeof r.counts === 'object')
+    .slice().sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0));
+  if (!rs.length) return null;
+  const r = rs[0], m = {}; let tot = 0;
+  Object.keys(r.counts).forEach(id => {
+    const it = ITEM_MAP[id]; if (!it || it.pts <= 0) return;
+    const c = Number(r.counts[id]) || 0; if (c <= 0) return;
+    m[it.pts] = (m[it.pts] || 0) + c; tot += c;
+  });
+  if (!tot) return null;
+  const dist = Object.keys(m).map(k => ({ pts: Number(k), p: m[k] / tot }))
+    .sort((a, b) => a.pts - b.pts);
+  return { dist, n: tot, no: (Array.isArray(rounds) ? rounds : []).length, round: r };
+}
+
 /* P(后面 rem 环的积分合计 ≥ target)：把「已达标/超出」折叠成一个吸收态做 DP */
 function probReach(rem, target, dist){
   if (target <= 0) return 1;
@@ -1603,11 +1621,33 @@ function renderGradeDist(){
     const tds = r.cells.map(v => `<td style="${v === mx && v > 0 ? 'color:var(--gold);font-weight:700' : (v > 0 ? '' : 'color:#4b5c74')}">${v >= 0.0005 ? (v * 100).toFixed(1) + '%' : '—'}</td>`).join('');
     return `<tr><td>${r.grade} 级 ×${r.qty}</td>${tds}</tr>`;
   }).join('');
+  /* 每环积分的概率分布 + 与「上一轮」（最近一次保存的战绩）的对比：
+     涨 = ↑ + 百分点差（绿），跌 = ↓ + 百分点差（红），持平和 ≈ → ；悬停看上一轮的具体百分比 */
+  const lrd = lastRoundDist();
+  const pMap = {}, lpMap = {};
+  rd.dist.forEach(d => { pMap[d.pts] = d.p; });
+  if (lrd) lrd.dist.forEach(d => { lpMap[d.pts] = d.p; });
+  const ptsAll = [...new Set(rd.dist.map(d => d.pts).concat(lrd ? lrd.dist.map(d => d.pts) : []))].sort((a, b) => a - b);
+  const distHtml = ptsAll.map(pt => {
+    const p = pMap[pt] || 0;
+    let cmp = '';
+    if (lrd){
+      const q = lpMap[pt] || 0, dpp = (p - q) * 100;
+      const tip = ` title="上一轮 #${lrd.no}：${(q * 100).toFixed(1)}%"`;
+      if (Math.abs(dpp) < 0.05) cmp = ` <span style="color:#6b7a90"${tip}>→</span>`;
+      else if (dpp > 0) cmp = ` <span style="color:var(--green);font-weight:700"${tip}>↑${Math.abs(dpp).toFixed(1)}</span>`;
+      else cmp = ` <span style="color:var(--red);font-weight:700"${tip}>↓${Math.abs(dpp).toFixed(1)}</span>`;
+    }
+    return `<span style="white-space:nowrap;margin-right:7px">${pt > 0 ? '+' : ''}${pt} <b>${(p * 100).toFixed(1)}%</b>${cmp}</span>`;
+  }).join('');
+  const cmpNote = lrd
+    ? ` ｜ 箭头较上一轮 <b>#${lrd.no}</b>（${lrd.n} 环）`
+    : ' ｜ 还没有已保存的上一轮，暂无对比';
   box.innerHTML = `<table class="by-tb">
       <thead><tr><th>书铁档位</th>${th}</tr></thead>
       <tbody>${trs}</tbody>
     </table>
-    <div class="mini" style="margin-top:3px">剩 ${remNow} 环 · 分布：<b style="color:#ffcc55">${rd.label}</b>${rd.note ? '（' + rd.note + '）' : ''} · ${rd.dist.map(d => (d.pts > 0 ? '+' : '') + d.pts + ' ' + (d.p * 100).toFixed(1) + '%').join(' ')}</div>` + gapBoardHtml(level, score, rings);
+    <div class="mini" style="margin-top:3px">剩 ${remNow} 环 · 分布：<b style="color:#ffcc55">${rd.label}</b>${rd.note ? '（' + rd.note + '）' : ''}${cmpNote}<br>${distHtml}</div>` + gapBoardHtml(level, score, rings);
 }
 
 /* ===== 各等级积分门槛表（角色等级 × 书铁等级 → 所需积分）=====
