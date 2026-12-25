@@ -21,6 +21,14 @@
   h1{font-size:18px;margin:0;letter-spacing:1px}
   h1 small{font-size:12px;color:var(--dim);font-weight:400;margin-left:8px}
   .ctrl{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+  /* 左上角一级页签：当前界面 / 统计图表（切整页视图） */
+  .viewtabs{display:flex;gap:5px;align-items:center}
+  .vtab{background:#16202f;border:1px solid var(--line);color:var(--dim);white-space:nowrap;border-radius:8px;
+    padding:5px 12px;font-size:13px;cursor:pointer;line-height:1.4}
+  .vtab:hover{color:var(--txt);background:#1c293c}
+  .vtab.on{background:var(--panel2);color:var(--txt);border-color:var(--blue);font-weight:700}
+  .viewpane{display:none}
+  .viewpane.on{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden}
   label{color:var(--dim);font-size:13px}
   input,select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
     padding:7px 10px;font-size:14px;outline:none}
@@ -385,14 +393,32 @@
   .pl-line b{color:var(--gold)}
   .by-tb tr.best td:first-child{color:var(--green);font-weight:700}
 
-  /* ===== 统计图表 ===== */
-  #statBody{overflow:auto;min-height:0;font-size:12px;padding-right:2px}
+  /* ===== 统计图表（左上角页签切到整页视图，宽度充足 → 图表两列并排） ===== */
+  #statCard{flex:1 1 auto;min-height:0;margin-top:0;overflow:hidden}
+  #statBody{overflow:auto;min-height:0;font-size:12px;padding-right:2px;flex:1 1 auto}
+  .st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;align-items:start}
+  .st-grid > .st-card{margin:0;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 10px;min-width:0}
+  .st-grid > .st-wide{grid-column:1 / -1}
+  /* 每轮各积分概率分布：一行一轮，100% 堆叠条 */
+  .pr-legend{display:flex;align-items:center;gap:12px;font-size:11px;color:var(--dim);margin:2px 0 5px}
+  .pr-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .pr-row{display:flex;align-items:center;gap:8px;margin:3px 0}
+  .pr-row .pr-no{width:78px;flex:0 0 auto;font-size:11.5px;color:#c9d7e8;white-space:nowrap}
+  .pr-row .pr-no b{font-weight:400;color:var(--dim);margin-left:5px;font-size:10.5px}
+  .pr-row .pr-bar{flex:1 1 auto;height:16px;display:flex;border-radius:4px;overflow:hidden;background:#1a2637;min-width:0}
+  .pr-row .pr-bar > i{display:block;height:100%;font-style:normal;font-size:10px;line-height:16px;text-align:center;
+    color:#0d1622;font-weight:700;overflow:hidden;white-space:nowrap}
+  .pr-row .pr-avg{width:56px;flex:0 0 auto;text-align:right;font-size:11px;color:var(--dim);white-space:nowrap}
+  .pr-row.pr-sum{margin-top:6px;padding-top:5px;border-top:1px dashed var(--line)}
+  .pr-row.pr-sum .pr-no{color:var(--gold)}
   /* 一排 5 个（10 个 KPI 正好两行，右栏宽度下才装得下，不再留空位） */
   .st-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:6px}
   .st-kpi > div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px;min-width:0}
   .st-kpi span{display:block;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .st-kpi b{font-size:13.5px;letter-spacing:.2px;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
   .st-kpi .up b{color:var(--green)} .st-kpi .down b{color:var(--red)}
+  @media (min-width:1500px){ #viewStat .st-kpi{grid-template-columns:repeat(10,minmax(0,1fr))} }
+  @media (max-width:1100px){ .st-grid{grid-template-columns:minmax(0,1fr)} }
   .st-card{border-top:1px dashed var(--line);padding-top:6px;margin-top:7px}
   .st-hd{font-size:12px;color:#c9d7e8;font-weight:600;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
   .st-hd i{font-style:normal;color:var(--dim);font-weight:400;font-size:11px}
@@ -505,6 +531,10 @@
   <header>
     <a class="btn" href="/" style="text-decoration:none" title="回梦幻西游工具助手首页">← 首页</a>
     <h1>🐾 跑宝宝环助手 <small>梦幻西游 · 召唤兽修炼任务（宝宝环）</small></h1>
+    <div class="viewtabs" id="viewTabs">
+      <button class="vtab on" data-view="now" title="计分板 / 奖励预测 / 概率 / 盈亏统计等操作界面">🖥 当前界面</button>
+      <button class="vtab" data-view="stat" title="全部轮次的统计图表（含每轮各积分概率分布）">📈 统计图表</button>
+    </div>
     <div class="ctrl">
       <label title="选一个区 → 一键套用「区物价维护」里的整份价格（物品单价 + 书铁估价 + 修炼果价）">区物价</label>
       <select id="zoneSel" style="max-width:150px" title="选一个区 → 一键套用该区物价（在首页「区物价维护」里维护价格）">
@@ -525,6 +555,7 @@
     <button class="btn" id="dupClose" style="margin-left:auto">关闭本页</button>
   </div>
 
+  <div class="viewpane on" id="viewNow">
   <div class="stats">
     <div class="stat"><div class="k">当前环数</div><div class="v" id="sRing">0</div><div class="sub" id="sRingSub">最高 100 环 / 轮</div></div>
     <div class="stat gold"><div class="k">当前奖励积分</div><div class="v" id="sScore">0</div><div class="sub" id="sScoreSub">均分 0.0 分/环</div></div>
@@ -661,7 +692,6 @@
           <button class="tab" data-pane="pane-pl">💰 盈亏统计</button>
           <button class="tab" data-pane="pane-rd">📜 历史战绩</button>
           <button class="tab" data-pane="pane-rwlist">🎁 奖励列表</button>
-          <button class="tab" data-pane="pane-st">📈 统计图表</button>
         </div>
 
         <div class="tabpane on" id="pane-by">
@@ -706,12 +736,15 @@
         <div id="rwListBody"></div>
         </div><!-- /pane-rwlist -->
 
-        <div class="tabpane" id="pane-st">
-          <div id="statBody"></div>
-        </div>
       </div><!-- /byCard -->
     </div><!-- /col 3 -->
   </div><!-- /main -->
+  </div><!-- /viewNow -->
+
+  <!-- 📈 统计图表：整页视图（左上角页签切换） -->
+  <div class="viewpane" id="viewStat">
+    <div class="card" id="statCard"><div id="statBody"></div></div>
+  </div>
 
   <div class="toast" id="toast"></div>
 </div>
@@ -1360,6 +1393,26 @@ function renderByAdvice(){
     </div>`;
 }
 
+/* ===== 左上角一级页签：🖥 当前界面 / 📈 统计图表（切整页视图，选择记在 localStorage）===== */
+(function(){
+  const bar = document.getElementById('viewTabs');
+  if (!bar) return;
+  const show = v => {
+    const stat = v === 'stat';
+    bar.querySelectorAll('.vtab').forEach(b => b.classList.toggle('on', (b.dataset.view === 'stat') === stat));
+    document.getElementById('viewNow').classList.toggle('on', !stat);
+    document.getElementById('viewStat').classList.toggle('on', stat);
+    if (stat) renderStatBoard();
+    try { localStorage.setItem('paohuan_view', stat ? 'stat' : 'now'); } catch(e){}
+  };
+  bar.addEventListener('click', ev => {
+    const b = ev.target.closest('.vtab'); if (b) show(b.dataset.view);
+  });
+  let v = 'now';
+  try { v = localStorage.getItem('paohuan_view') || 'now'; } catch(e){}
+  if (v === 'stat') show('stat');
+})();
+
 /* ===== 页签切换（所有 .tabs 统一处理：data-pane 指向要显示的面板 id）===== */
 document.querySelectorAll('.tabs').forEach(bar => {
   bar.addEventListener('click', ev => {
@@ -1370,7 +1423,6 @@ document.querySelectorAll('.tabs').forEach(bar => {
     bar.parentElement.querySelectorAll(':scope > .tabpane').forEach(p => p.classList.toggle('on', p.id === id));
     if (id === 'tab-hist') renderHist();
     if (id === 'pane-pl') renderPL();
-    if (id === 'pane-st') renderStatBoard();
     if (id === 'pane-rwlist') renderRewardList();
     if (id === 'pane-rule') ruleHintUpdate();
   });
@@ -1764,7 +1816,7 @@ function svgBarChart(vals, opt){
   opt = opt || {};
   const n = vals.length;
   if (!n) return '<div class="st-empty">暂无数据</div>';
-  const W = 520, H = opt.h || 84, padT = 8, padB = 12;
+  const W = opt.w || 520, H = opt.h || 84, padT = 8, padB = 12;
   const max = Math.max(0, ...vals.map(d => d.v)), min = Math.min(0, ...vals.map(d => d.v));
   const span = Math.max(max - min, 1);
   const y = v => padT + (max - v) / span * (H - padT - padB);
@@ -1789,7 +1841,7 @@ function svgLineChart(vals, opt){
   opt = opt || {};
   const n = vals.length;
   if (!n) return '<div class="st-empty">暂无数据</div>';
-  const W = 520, H = opt.h || 78, padT = 6, padB = 12, padL = 4, padR = 4;
+  const W = opt.w || 520, H = opt.h || 78, padT = 6, padB = 12, padL = 4, padR = 4;
   const max = Math.max(...vals.map(d => d.v), 1), min = Math.min(...vals.map(d => d.v), 0);
   const span = Math.max(max - min, 1);
   const x = i => padL + (n === 1 ? (W - padL - padR) / 2 : i * (W - padL - padR) / (n - 1));
@@ -1803,6 +1855,22 @@ function svgLineChart(vals, opt){
     <text x="4" y="9" fill="#6f86a3" font-size="9">最高 ${fmtNum(Math.round(max))}</text>
     <text x="4" y="${H - 2}" fill="#6f86a3" font-size="9">最低 ${fmtNum(Math.round(min))}</text>
   </svg>`;
+}
+
+/* 每轮「每环积分」的概率分布（统计图表用）：取该轮保存的 counts，只算正分项，按次数归一化 */
+const PT_COLORS = { 1: '#4b7fb5', 2: '#4fd18b', 3: '#ffcc55', 4: '#e08a5a', 5: '#a77bf0' };
+function roundPtDist(r){
+  const m = {}; let tot = 0;
+  if (r && r.counts && typeof r.counts === 'object'){
+    Object.keys(r.counts).forEach(id => {
+      const it = ITEM_MAP[id]; if (!it || it.pts <= 0) return;
+      const c = Number(r.counts[id]) || 0; if (c <= 0) return;
+      m[it.pts] = (m[it.pts] || 0) + c; tot += c;
+    });
+  }
+  if (!tot) return null;
+  const dist = Object.keys(m).map(k => ({ pts: Number(k), p: m[k] / tot })).sort((a, b) => a.pts - b.pts);
+  return { dist, n: tot, avg: dist.reduce((a, d) => a + d.pts * d.p, 0) };
 }
 
 function renderStatBoard(){
@@ -1841,6 +1909,40 @@ function renderStatBoard(){
     .filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 8);
   const srcMax = srcs.length ? Math.max(...srcs.map(s => s.v)) : 1;
 
+  /* 每轮「每环积分」概率分布：用该轮实际交的物品次数折算（只算正分项，归一化到 1） */
+  const prRows = rs.map((r, i) => {
+    const d = roundPtDist(r);
+    return d ? { no: i + 1, score: Number(r.score) || 0, d } : null;
+  }).filter(Boolean);
+  const prPts = [];
+  prRows.forEach(x => x.d.dist.forEach(d => { if (prPts.indexOf(d.pts) < 0) prPts.push(d.pts); }));
+  prPts.sort((a, b) => a - b);
+  const ptCol = p => PT_COLORS[p] || '#6f86a3';
+  const prAvg = {}; prPts.forEach(p => prAvg[p] = 0);
+  prRows.forEach(x => x.d.dist.forEach(d => { prAvg[d.pts] += d.p; }));
+  if (prRows.length) prPts.forEach(p => prAvg[p] /= prRows.length);
+  const prAvgScore = prRows.length ? prRows.reduce((a, x) => a + x.d.avg, 0) / prRows.length : 0;
+  const prSegs = (m) => prPts.map(p => {
+    const pct = (m[p] || 0) * 100; if (pct <= 0) return '';
+    return `<i style="width:${pct.toFixed(2)}%;background:${ptCol(p)}" title="+${p} 分 ${pct.toFixed(1)}%">${pct >= 8 ? Math.round(pct) + '%' : ''}</i>`;
+  }).join('');
+  const prTip = x => '第' + x.no + '轮（' + x.score + ' 分）：' + x.d.dist.map(d => '+' + d.pts + '分 ' + (d.p * 100).toFixed(1) + '%').join(' · ')
+    + ' ｜ 均 ' + x.d.avg.toFixed(2) + ' 分/环';
+  const prCard = `<div class="st-card st-wide">
+        <div class="st-hd">每轮各积分概率分布<i>每轮实际交的物品折算成「每环积分」概率（+1~+5 分）· 共 ${prRows.length} 轮</i></div>
+        ${prRows.length ? `<div class="pr-legend">${prPts.map(p => `<span><i style="background:${ptCol(p)}"></i>+${p} 分</span>`).join('')}
+            <span style="margin-left:auto">悬停某一行看该轮各积分精确概率</span></div>
+          ${prRows.map(x => `<div class="pr-row" title="${esc(prTip(x))}">
+            <span class="pr-no">#${x.no}<b>${x.score} 分</b></span>
+            <span class="pr-bar">${prSegs(x.d.dist.reduce((o, d) => (o[d.pts] = d.p, o), {}))}</span>
+            <span class="pr-avg">均 ${x.d.avg.toFixed(2)}</span></div>`).join('')}
+          <div class="pr-row pr-sum" title="${esc('全部 ' + prRows.length + ' 轮的平均：' + prPts.map(p => '+' + p + '分 ' + (prAvg[p] * 100).toFixed(1) + '%').join(' · '))}">
+            <span class="pr-no">均值</span>
+            <span class="pr-bar">${prSegs(prAvg)}</span>
+            <span class="pr-avg">均 ${prAvgScore.toFixed(2)}</span></div>`
+        : '<div class="st-empty">暂无数据</div>'}
+      </div>`;
+
   box.innerHTML = n
     ? `<div class="st-kpi">
         ${stKpi('累计轮数', n + ' 轮', '', '已保存的战绩条数')}
@@ -1856,16 +1958,17 @@ function renderStatBoard(){
         ${stKpi('累计修炼点', xiuTotal + ' 点', '', '100 环 = 760 点，170 点 = 1 个修炼果')}
         ${stKpi('修炼果', xiuFrTotal + ' 个', '', '按 170 点/个折算；均 ' + (n ? (xiuTotal / n).toFixed(0) : 0) + ' 点/轮')}
       </div>
+      <div class="st-grid">
       <div class="st-card">
         <div class="st-hd">每轮盈亏（万）<i>已记账 ${hasPL.length} 轮，绿=盈利 红=亏损</i></div>
-        ${plBars.length ? svgBarChart(plBars) : '<div class="st-empty">还没有「带收益记录」的轮次 —— 点「💾 保存本轮」时会自动记下成本与收益。</div>'}
+        ${plBars.length ? svgBarChart(plBars, { w: 900, h: 110 }) : '<div class="st-empty">还没有「带收益记录」的轮次 —— 点「💾 保存本轮」时会自动记下成本与收益。</div>'}
         <div class="st-legend"><span><i style="background:#4fd18b"></i>盈利</span><span><i style="background:#ff6b6b"></i>亏损</span>
           ${totalProfit === null ? '' : `<span>累计 ${(totalProfit > 0 ? '+' : '') + fmtNum(totalProfit)} 万 · 平均每轮 ${fmtNum(totalProfit / hasPL.length)} 万</span>`}
           ${hasPL.length < n ? `<span style="color:#c08a4a">（另有 ${n - hasPL.length} 轮为旧版战绩，未记收益，不计入盈亏）</span>` : ''}</div>
       </div>
       <div class="st-card">
         <div class="st-hd">每轮积分走势<i>均 ${avgScore.toFixed(1)} 分 / 轮 · 平均 ${avgRings.toFixed(0)} 环</i></div>
-        ${svgLineChart(rs.map((r, i) => ({ v: Number(r.score) || 0, tip: '第' + (i + 1) + '轮 ' + r.score + ' 分 / ' + r.grade + ' 级书铁' })))}
+        ${svgLineChart(rs.map((r, i) => ({ v: Number(r.score) || 0, tip: '第' + (i + 1) + '轮 ' + r.score + ' 分 / ' + r.grade + ' 级书铁' })), { w: 900, h: 100 })}
       </div>
       <div class="st-card">
         <div class="st-hd">书铁档次产出分布<i>共 ${n} 轮</i></div>
@@ -1881,6 +1984,8 @@ function renderStatBoard(){
         ${srcs.length ? srcs.map(s => `<div class="st-hb"><span class="nm">${esc(s.name)}</span>
             <span class="tr"><i style="width:${(s.v / srcMax * 100).toFixed(1)}%"></i></span>
             <span class="vv">${s.v} 分</span></div>`).join('') : '<div class="st-empty">本轮还没有记录</div>'}
+      </div>
+      ${prCard}
       </div>`
     : `<div class="st-kpi">
         ${stKpi('累计轮数', '0 轮')}${stKpi('平均积分', '—')}${stKpi('最高积分', '—')}${stKpi('150 书铁', '—')}${stKpi('盈利概率', '—')}
