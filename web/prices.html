@@ -393,7 +393,7 @@ function groupTable(list, avg){
   }).join('');
 }
 
-/* 「🛡 60/70/80级 环装」页签：每级一张表，6 项（5 防具部位 + 1 武器）排成 3 列 2 行，一屏装完不用滚动 */
+/* 「🛡 60/70/80级 环装」页签：每级一张表，8 项（7 防具部位：头盔/发钗/铠甲/女衣/腰带/靴子/项链 + 1 武器）排成 3 列，一屏装完不用滚动 */
 function gearPaneHtml(list, avg){
   const cell = it => {
     const v = Number((cur.prices || {})[it.id]) || 0, d = itemDef(it.id);
@@ -410,7 +410,7 @@ function gearPaneHtml(list, avg){
     for (let r = 0; r * per < arr.length; r++){
       rows.push('<tr>' + [0, 1, 2].map(k => arr[r * per + k] ? cell(arr[r * per + k]) : '<td></td><td></td>').join('') + '</tr>');
     }
-    return `<div class="sec">${lv} 级 环装（防具 5 部位 + 武器 1 格）　${avgs}</div>
+    return `<div class="sec">${lv} 级 环装（防具 7 部位 + 武器 1 格）　${avgs}</div>
       <table class="pt gear3"><thead><tr>${'<th style="text-align:left;padding-left:8px">物品名（官方名称）</th><th>单价(万)</th>'.repeat(3)}</tr></thead>
         <tbody>${rows.join('')}</tbody></table>`;
   }).join('');

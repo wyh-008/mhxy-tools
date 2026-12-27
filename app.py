@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.37.0"
+APP_VERSION = "2.38.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -234,17 +234,19 @@ def income_summary(days):
 # 套用到宝宝环时该类别单价 = 该类别下「非 0 物品」的平均价。
 
 # (cat, 分组名, 默认单价)
-_EQ_SLOTS = [  # 60/70/80 防具五部位（男/女名来自官方 dj005 系列）
-    ("hd", "头盔", "水晶帽 / 玉女发冠", "乾坤帽 / 魔女发冠", "黑魔冠 / 七彩花环"),
-    ("ar", "铠甲", "夜魔披风 / 霓裳羽衣", "龙骨甲 / 流云素裙", "死亡斗篷 / 七宝天衣"),
+_EQ_SLOTS = [  # 60/70/80 防具七部位（男/女分开：头盔=男头 / 发钗=女头 / 铠甲=男衣 / 女衣；名称来自官方 dj005 系列）
+    ("hd", "头盔", "水晶帽", "乾坤帽", "黑魔冠"),
+    ("fc", "发钗", "玉女发冠", "魔女发冠", "七彩花环"),
+    ("ar", "铠甲", "夜魔披风", "龙骨甲", "死亡斗篷"),
+    ("ny", "女衣", "霓裳羽衣", "流云素裙", "七宝天衣"),
     ("bl", "腰带", "攫魂铃 / 双魂引", "兽王腰带 / 百窜云", "八卦锻带 / 圣王坠"),
     ("bt", "靴子", "追星踏月", "九州履", "万里追云履"),
     ("nk", "饰品(项链)", "风月宝链 / 八卦坠", "碧水青龙 / 鬼牙攫魂", "万里卷云 / 疾风之铃"),
 ]
-_EQ_DEF = {  # 默认单价（头盔/铠甲/腰带/靴子/饰品）
-    60: (18, 20, 25, 25, 28),
-    70: (8, 8, 11, 11, 12),
-    80: (45, 45, 60, 60, 60),
+_EQ_DEF = {  # 默认单价（头盔/发钗/铠甲/女衣/腰带/靴子/饰品）
+    60: (18, 16, 20, 18, 25, 25, 28),
+    70: (8, 7, 8, 7, 11, 11, 12),
+    80: (45, 40, 45, 40, 60, 60, 60),
 }
 _WEAPONS = [  # (类型, 60级名, 70级名, 80级名)
     ("枪矛", "玄铁矛", "金蛇信", "丈八点钢矛"),
@@ -493,6 +495,27 @@ def norm_server(d, sid=None):
     src = d.get("prices") if isinstance(d.get("prices"), dict) else {}
     legacy = {k: v for k, v in src.items() if k in LEGACY_PRICES and k not in CATALOG_BY_ID}
     prices = _num_map(src, DEFAULT_PRICES)
+    # 60/70/80 防具把「头盔/发钗」「铠甲/女衣」拆成 2 格（新增 eq{lv}_fc / eq{lv}_ny）：
+    # 旧数据没有这两格 → 先按同级其它防具部位（非 0）的均价铺上，避免 eq{lv}a 类别均价突然被默认值拉低
+    for lv in (60, 70, 80):
+        sib = []
+        for code in ("hd", "ar", "bl", "bt", "nk"):
+            k = "eq%d_%s" % (lv, code)
+            if k in src:
+                try:
+                    fv = float(src[k])
+                except Exception:
+                    fv = 0.0
+                if fv > 0:
+                    sib.append(fv)
+        if not sib:
+            continue
+        a = sum(sib) / len(sib)
+        a = int(a) if float(a).is_integer() else round(a, 2)
+        for code in ("fc", "ny"):
+            if ("eq%d_%s" % (lv, code)) in src:
+                continue
+            prices["eq%d_%s" % (lv, code)] = a
     # 60/70/80 级武器：旧数据是按 19 种武器类型存的 wp{lv}_{j} → 合并成 1 个 wp{lv}（非 0 取均值）
     for lv in (60, 70, 80):
         old = []
