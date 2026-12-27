@@ -530,7 +530,6 @@ const TABS = [
   { k: 'g60', t: '60级 装备/武器' },
   { k: 'g70', t: '70级 装备/武器' },
   { k: 'g80', t: '80级 装备/武器' },
-  { k: 'g9', t: '90~150级 装备/武器' },
   { k: 'sh', t: '制造指南书·百炼精铁' },
   { k: 'yao', t: '三级药' },
   { k: 'pen', t: '烹饪' },
@@ -1141,7 +1140,7 @@ function paintPicker(){
   let shown = 0, h = '';
   /* 一个面板装下全部大类：每个大类一段（深色标题条），段内是物品网格；搜索时跨全部大类过滤
      排列顺序按「记收益时最常选的」排前面：宝石/兽决/药/烹饪…，装备类放最后（数量多、翻着找慢） */
-  const PK_ORDER = ['gem', 'skl', 'yao', 'pen', 'mat', 'hua', 'ph', 'sh', 'g60', 'g70', 'g80', 'g9'];
+  const PK_ORDER = ['gem', 'skl', 'yao', 'pen', 'mat', 'hua', 'ph', 'sh', 'g60', 'g70', 'g80'];
   const tabs = TABS.slice().sort((a, b) => PK_ORDER.indexOf(a.k) - PK_ORDER.indexOf(b.k));
   /* 「最近用过」：从已保存的收益记录里按日期倒序取最近记过的物品（最多 12 个），放最上面 —— 平时记的就那几样，一点就到 */
   const recent = [];

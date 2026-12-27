@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.31.0"
+APP_VERSION = "2.32.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -268,12 +268,7 @@ _WEAPONS = [  # (类型, 60级名, 70级名, 80级名)
     ("双巨斧", "飞头蛮(乾坤)", "竹叶青(乾坤)", "鲛煞(乾坤)"),
 ]
 _W_DEF = {60: 22.5, 70: 10, 80: 55}
-# 90~150 级装备/武器（打造产出）：只有「书铁」是官方命名，装备本身没有固定名 → 按「等级+部位/类型」记价
-ALL_GEAR_LEVELS = (90, 100, 110, 120, 130, 140, 150)
-# 90~150 级用的简称（「130级枪」「130级腰带」「130级项链」这种叫法，跟游戏里玩家日常叫法一致）
-_HI_SLOTS = [("hd", "头盔"), ("ar", "铠甲"), ("bl", "腰带"), ("bt", "靴子"), ("nk", "项链")]
-_HI_WEAPONS = ["枪", "斧", "剑", "双短剑", "飘带", "爪", "扇", "魔棒", "锤", "鞭",
-               "环圈", "刀", "法杖", "宝珠", "弓弩", "伞", "灯笼", "巨剑", "双巨斧"]
+# 注：90~150 级打造装备（防具按部位 / 武器按类型）已于 2026-12-27 按要求删除，只保留「书/铁」价格维护。
 _SANYAO = ["金创药", "金香玉", "小还丹", "千年保心丹", "风水混元丹", "定神香",
            "蛇蝎美人", "九转回魂丹", "佛光舍利子", "十香返生丸", "红雪散", "五龙丹"]
 _PENGREN = ["包子", "佛跳墙", "烤鸭", "珍露酒", "女儿红", "虎骨酒", "豆斋果", "臭豆腐",
@@ -294,7 +289,7 @@ _BIANSHEN = ["%d级变身卡" % i for i in range(1, 9)]
 _ZALIAO = ["金柳露", "超级金柳露", "藏宝图", "高级藏宝图", "摇钱树苗", "珍珠", "附魔宝珠"]
 
 # 页签 key（前端 prices.html 的 TABS 按它分页签；改这里要同步改前端）
-TAB_G60, TAB_G70, TAB_G80, TAB_G9 = "g60", "g70", "g80", "g9"
+TAB_G60, TAB_G70, TAB_G80 = "g60", "g70", "g80"
 TAB_SH, TAB_YAO, TAB_PEN = "sh", "yao", "pen"
 TAB_HUA, TAB_GEM, TAB_SKL, TAB_MAT, TAB_PH = "hua", "gem", "skl", "mat", "ph"
 
@@ -313,17 +308,6 @@ def _build_catalog():
             cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
                         "g": "%d级武器（按类型）" % lv, "cat": "eq%dw" % lv, "tab": tab,
                         "note": nm or "", "def": _W_DEF[lv]})
-    # 所有等级的装备（90~150 级：打造产出，无官方固定名，按「等级+部位/类型」记价）。
-    # 这几级不在宝宝环的计分 17 类里 → cat 留空，不参与「类别均价」折算（不影响宝宝环的价格）。
-    for lv in ALL_GEAR_LEVELS:
-        for i, (code, slot) in enumerate(_HI_SLOTS):
-            cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
-                        "g": "%d级防具（按部位）" % lv, "cat": "", "tab": TAB_G9,
-                        "note": "", "def": 0})
-        for j, code in enumerate(_HI_WEAPONS):
-            cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
-                        "g": "%d级武器（按类型）" % lv, "cat": "", "tab": TAB_G9,
-                        "note": "", "def": 0})
     for i, nm in enumerate(_SANYAO):
         cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "tab": TAB_YAO,
                     "note": "", "def": 1.5})
