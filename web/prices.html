@@ -89,6 +89,11 @@
   table.pt tbody tr:hover{background:#1b283c}
   table.pt .def{color:#6f83a0;font-size:12px}
   table.pt input[type=number]{width:74px;padding:3px 6px;font-size:13px}
+  /* 书铁一条量表：10 个等级并排，压缩输入框宽度一屏放下（不出横向滚动） */
+  table.pt.booksall{font-size:12.5px;table-layout:fixed}
+  table.pt.booksall th:first-child,table.pt.booksall td.l{width:196px}
+  table.pt.booksall input[type=number]{width:100%;max-width:62px;padding:3px 2px;font-size:12.5px}
+  table.pt.booksall td.l .nt{display:none}
   .changed{color:var(--gold);font-weight:700}
   .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
   .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
@@ -472,38 +477,31 @@ function gradePaneHtml(){
       ${gList.map(x => cell(x, c, nm)).join('')}</tr>`;
   const head = (gList, label) => `<thead><tr><th style="text-align:left;padding-left:8px">${label}</th>
       ${gList.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>`;
-  const lowRows = BOOK_SLOTS.map(bookRow(BOOK_LOW_GRADES)).join('')
-    + `<tr><td class="l"><b>📕 武器书</b><span class="nt">不分武器类型</span></td>
-       ${BOOK_LOW_GRADES.map(x => cell(x, 'wp', '武器')).join('')}</tr>`;
-  return `<div class="sec">制造指南书 · 60/70/80 级（万）　<span class="nt">部位 5 项 + 武器书 1 格（不分武器类型）</span></div>
-    <table class="pt">${head(BOOK_LOW_GRADES, '指南书部位')}
-      <tbody>${lowRows}
-        <tr><td class="l"><b>📊 书均价</b><span class="nt">派生</span></td>
-          ${BOOK_LOW_GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
-      </tbody></table>
-    <div class="sec" style="margin-top:14px">制造指南书 · 90~150 级（按部位，万）　<span class="nt">项链/腰带/头盔/铠甲/靴子 各一个价</span></div>
-    <table class="pt">${head(BOOK_HIGH_GRADES, '指南书部位')}
+  /* 60~150 全等级一张表：制造指南书（5 部位 + 武器书）+ 百炼精铁，等级逐列分开 */
+  const wpCells = GRADES.map(x => BOOK_LOW_GRADES.includes(x) ? cell(x, 'wp', '武器')
+    : `<td class="avg" title="${x} 级武器书按 19 种武器类型维护（见下表）→ 当前均价 ${esc(fmt(weaponBookAvg(x)))}">${esc(fmt(weaponBookAvg(x)))}</td>`).join('');
+  return `<div class="sec">制造指南书 · 百炼精铁（60~150 级，按等级分开，万）　<span class="nt">书 5 部位 + 武器书；铁不分部位</span></div>
+    <table class="pt booksall">${head(GRADES, '物品 / 等级')}
       <tbody>
-        ${BOOK_SLOTS.map(bookRow(BOOK_HIGH_GRADES)).join('')}
-        <tr><td class="l"><b>📊 书均价</b><span class="nt">5 部位 + 武器书均价 非 0 均值 · 派生</span></td>
-          ${BOOK_HIGH_GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+        ${BOOK_SLOTS.map(bookRow(GRADES)).join('')}
+        <tr><td class="l"><b>📕 武器书</b><span class="nt">90~150 = 下表均价</span></td>
+          ${wpCells}</tr>
+        <tr><td class="l"><b>📊 书均价</b><span class="nt">派生</span></td>
+          ${GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+        <tr><td class="l"><b>🔩 百炼精铁</b><span class="nt">不分部位</span></td>
+          ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
+             class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
       </tbody></table>
-    <div class="sec" style="margin-top:14px">制造指南书 · 武器（90~150 级，按武器类型，万）　<span class="nt">19 种武器书各一个价</span></div>
+    <div class="sec" style="margin-top:14px">制造指南书 · 武器（90~150 级，按武器类型，万）　<span class="nt">19 种武器书各一个价（上表 90~150 的武器书取这 19 个的均价）</span></div>
     <table class="pt">${head(BOOK_HIGH_GRADES, '指南书武器类型')}
       <tbody>
         ${WEAPON_BOOKS.map(bookRow(BOOK_HIGH_GRADES)).join('')}
         <tr><td class="l"><b>📊 武器书均价</b><span class="nt">19 类型非 0 均值 · 派生</span></td>
           ${BOOK_HIGH_GRADES.map(x => `<td class="avg">${esc(fmt(weaponBookAvg(x)))}</td>`).join('')}</tr>
       </tbody></table>
-    <div class="sec" style="margin-top:14px">百炼精铁 — 不分部位（万）</div>
-    <table class="pt">${head(GRADES, '等级')}
-      <tbody>
-        <tr><td class="l"><b>🔩 百炼精铁</b></td>
-          ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
-             class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
-      </tbody></table>
     <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
-      · 60/70/80 级：书按 5 个部位 + 武器书（1 格，不分武器类型）；90~150 级：书按 5 个部位 + 19 种武器书；百炼精铁不分部位；<br />
+      · 一条量表：60~150 级逐级分开，书按 5 个部位（项链/腰带/头盔/铠甲/靴子）+ 武器书，铁不分部位；<br />
+      · 武器书 60/70/80 不分类型（1 格可直接填）；90~150 按 19 种武器类型维护（下表），上表显示其均价（派生）；<br />
       · 书均价 = 5 个防具部位 + 武器书（60/70/80 取那 1 格；90~150 取 19 类型均值，算 1 份）里非 0 值的均值（派生值）。
     </div>`;
 }
