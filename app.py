@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.40.0"
+APP_VERSION = "2.41.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -427,13 +427,12 @@ DEFAULT_IRONS = dict(DEFAULT_GRADES)
 BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("ar", "铠甲"), ("bt", "靴子")]
 BOOK_WEAPON_SLOTS = [("w%d" % i, t[0]) for i, t in enumerate(_WEAPONS)]
 BOOK_WEAPON_CODES = [c for c, _ in BOOK_WEAPON_SLOTS]
-BOOK_LOW_GRADES = ("60", "70", "80")            # 这三个等级武器书不分类型，用 wp 一格
-BOOK_SLOT_CODES = [c for c, _ in BOOK_SLOTS] + BOOK_WEAPON_CODES            # 90~150：5 部位 + 19 武器类型
-BOOK_SLOT_CODES_LOW = [c for c, _ in BOOK_SLOTS] + ["wp"]                   # 60/70/80：5 部位 + 武器 1 格
+BOOK_LOW_GRADES = ("60", "70", "80")            # 旧数据：这三个等级武器书曾是 1 格 wp（现统一按 19 种武器类型，wp 只作兼容兜底）
+BOOK_SLOT_CODES = [c for c, _ in BOOK_SLOTS] + BOOK_WEAPON_CODES            # 60~150 全部：5 部位 + 19 武器类型
 
 
 def _book_codes(lv):
-    return BOOK_SLOT_CODES_LOW if str(lv) in BOOK_LOW_GRADES else BOOK_SLOT_CODES
+    return BOOK_SLOT_CODES
 
 
 DEFAULT_BOOK_SLOTS = {k: {c: DEFAULT_BOOKS[k] for c in _book_codes(k)} for k in DEFAULT_BOOKS}
@@ -442,32 +441,21 @@ DEFAULT_CLAIM = 10   # 领取宝宝环任务的固定花费（万）：50 体力
 
 
 def _book_avg_parts(m, lv=None):
-    """等级均价用到的分量：5 个防具部位 + 武器书（60/70/80 = 那 1 格 wp；90~150 = 19 类型取均价，算 1 份）。"""
+    """等级均价用到的分量：5 个防具部位 + 武器书（19 种武器类型取均价，算 1 份）。"""
     out = [float(m[c]) for c, _ in BOOK_SLOTS if float(m.get(c) or 0) > 0]
-    if lv is not None and str(lv) in BOOK_LOW_GRADES:
-        wv = [float(m.get("wp") or 0)] if float(m.get("wp") or 0) > 0 else []
-    else:
-        wv = [float(m[c]) for c in BOOK_WEAPON_CODES if float(m.get(c) or 0) > 0]
+    wv = [float(m[c]) for c in BOOK_WEAPON_CODES if float(m.get(c) or 0) > 0]
     if wv:
         out.append(sum(wv) / len(wv))
     return out
 
 
 def _book_slot_row(inner, fallback, lv=None):
-    """某一等级的书价。90~150 = 5 部位 + 19 种武器书；60/70/80 = 5 部位 + 武器书 1 格(wp)。
-    兜底：60/70/80 的 wp 取旧数据里 19 个武器类型非 0 值的均值；高等级反过来用 wp 兜底。"""
+    """某一等级的书价：60~150 全部 = 5 部位 + 19 种武器书。
+    兜底：若旧数据里只有 1 格「wp」（60/70/80 早前不分类型），用它铺满 19 个武器类型。"""
     inner = inner if isinstance(inner, dict) else {}
-    low = lv is not None and str(lv) in BOOK_LOW_GRADES
-    codes = _book_codes(lv) if lv is not None else BOOK_SLOT_CODES
+    codes = BOOK_SLOT_CODES
     dflt = {}
-    if low:
-        wv = [float(inner[c]) for c in BOOK_WEAPON_CODES if float(inner.get(c) or 0) > 0]
-        wfb = (sum(wv) / len(wv)) if wv else (inner.get("wp") if isinstance(inner.get("wp"), (int, float)) else fallback)
-        for c in codes:
-            dflt[c] = wfb if c == "wp" else fallback
-        return _num_map(inner, dflt)
-    has_w = any(c in inner for c in BOOK_WEAPON_CODES)
-    wfb = inner.get("wp") if (not has_w and isinstance(inner.get("wp"), (int, float))) else fallback
+    wfb = inner.get("wp") if isinstance(inner.get("wp"), (int, float)) else fallback
     for c in codes:
         dflt[c] = wfb if c in BOOK_WEAPON_CODES else fallback
     return _num_map(inner, dflt)

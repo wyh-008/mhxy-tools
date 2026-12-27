@@ -206,8 +206,6 @@
 <script>
 "use strict";
 const GRADES = ['60','70','80','90','100','110','120','130','140','150'];
-const BOOK_LOW_GRADES = ['60','70','80'];        /* 武器书不分类型（1 格 wp） */
-const BOOK_HIGH_GRADES = ['90','100','110','120','130','140','150'];   /* 武器书按 19 类型分 */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n); };
@@ -221,7 +219,6 @@ const BOOK_WEAPON_TYPES = ['枪矛','斧钺','剑','双短剑','飘带','爪刺'
 const WEAPON_BOOKS = BOOK_WEAPON_TYPES.map((nm, i) => ['w' + i, nm]);
 function bookSlotVal(lv, c){ const s = (cur && cur.bookSlots || {})[lv]; return s ? (Number(s[c]) || 0) : 0; }
 function weaponBookAvg(lv){
-  if (BOOK_LOW_GRADES.includes(lv)) return Math.round(bookSlotVal(lv, 'wp') * 100) / 100;
   const vs = WEAPON_BOOKS.map(([c]) => bookSlotVal(lv, c)).filter(v => v > 0);
   return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 100) / 100 : 0;
 }
@@ -478,13 +475,13 @@ function gradePaneHtml(){
   const head = (gList, label) => `<thead><tr><th style="text-align:left;padding-left:8px">${label}</th>
       ${gList.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>`;
   /* 60~150 全等级一张表：制造指南书（5 部位 + 武器书）+ 百炼精铁，等级逐列分开 */
-  const wpCells = GRADES.map(x => BOOK_LOW_GRADES.includes(x) ? cell(x, 'wp', '武器')
-    : `<td class="avg" title="${x} 级武器书按 19 种武器类型维护（见下表）→ 当前均价 ${esc(fmt(weaponBookAvg(x)))}">${esc(fmt(weaponBookAvg(x)))}</td>`).join('');
+  const wpCells = GRADES.map(x =>
+    `<td class="avg" title="${x} 级武器书按 19 种武器类型维护（见下表）→ 当前均价 ${esc(fmt(weaponBookAvg(x)))}">${esc(fmt(weaponBookAvg(x)))}</td>`).join('');
   return `<div class="sec">制造指南书 · 百炼精铁（60~150 级，按等级分开，万）　<span class="nt">书 5 部位 + 武器书；铁不分部位</span></div>
     <table class="pt booksall">${head(GRADES, '物品 / 等级')}
       <tbody>
         ${BOOK_SLOTS.map(bookRow(GRADES)).join('')}
-        <tr><td class="l"><b>📕 武器书</b><span class="nt">90~150 = 下表均价</span></td>
+        <tr><td class="l"><b>📕 武器书</b><span class="nt">全部等级 = 下表 19 类型均价</span></td>
           ${wpCells}</tr>
         <tr><td class="l"><b>📊 书均价</b><span class="nt">派生</span></td>
           ${GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
@@ -492,17 +489,17 @@ function gradePaneHtml(){
           ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
              class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
       </tbody></table>
-    <div class="sec" style="margin-top:14px">制造指南书 · 武器（90~150 级，按武器类型，万）　<span class="nt">19 种武器书各一个价（上表 90~150 的武器书取这 19 个的均价）</span></div>
-    <table class="pt">${head(BOOK_HIGH_GRADES, '指南书武器类型')}
+    <div class="sec" style="margin-top:14px">制造指南书 · 武器（60~150 级，按武器类型，万）　<span class="nt">19 种武器书各一个价（上表武器书取这 19 个的均价）</span></div>
+    <table class="pt">${head(GRADES, '指南书武器类型')}
       <tbody>
-        ${WEAPON_BOOKS.map(bookRow(BOOK_HIGH_GRADES)).join('')}
+        ${WEAPON_BOOKS.map(bookRow(GRADES)).join('')}
         <tr><td class="l"><b>📊 武器书均价</b><span class="nt">19 类型非 0 均值 · 派生</span></td>
-          ${BOOK_HIGH_GRADES.map(x => `<td class="avg">${esc(fmt(weaponBookAvg(x)))}</td>`).join('')}</tr>
+          ${GRADES.map(x => `<td class="avg">${esc(fmt(weaponBookAvg(x)))}</td>`).join('')}</tr>
       </tbody></table>
     <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
       · 一条量表：60~150 级逐级分开，书按 5 个部位（项链/腰带/头盔/铠甲/靴子）+ 武器书，铁不分部位；<br />
-      · 武器书 60/70/80 不分类型（1 格可直接填）；90~150 按 19 种武器类型维护（下表），上表显示其均价（派生）；<br />
-      · 书均价 = 5 个防具部位 + 武器书（60/70/80 取那 1 格；90~150 取 19 类型均值，算 1 份）里非 0 值的均值（派生值）。
+      · 武器书 60~150 全部按 19 种武器类型维护（下表），上表「武器书」行显示其均价（派生）；<br />
+      · 书均价 = 5 个防具部位 + 武器书（19 类型均值，算 1 份）里非 0 值的均值（派生值）。
     </div>`;
 }
 
