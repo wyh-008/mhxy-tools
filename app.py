@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.38.0"
+APP_VERSION = "2.39.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -305,15 +305,14 @@ def _build_catalog():
     cat = []
     for lv in (60, 70, 80):
         tab = TAB_EQ   # 60/70/80 合并成一个「环装」页签
-        for i, (code, slot, n60, n70, n80) in enumerate(_EQ_SLOTS):
-            nm = {60: n60, 70: n70, 80: n80}[lv]
-            cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
-                        "g": "%d级装备（防具·按部位）" % lv, "cat": "eq%da" % lv, "tab": tab,
-                        "note": nm, "def": _EQ_DEF[lv][i]})
-        # 60/70/80 级武器不分武器类型（跑环要的只是「60级武器」这类环装）→ 每级只 1 格
+        # 2026-12-27 再改：60/70/80 环装「装备不分种类、武器也不分种类」→ 每级只 2 格：
+        #   eq{lv}a = 该级装备（防具全部部位合并一格）、wp{lv} = 该级武器（19 种类型合并一格）
+        cat.append({"id": "eq%da" % lv, "name": "%d级装备" % lv,
+                    "g": "%d级环装（装备 / 武器 各 1 格）" % lv, "cat": "eq%da" % lv, "tab": tab,
+                    "note": "防具不分种类", "def": round(sum(_EQ_DEF[lv]) / len(_EQ_DEF[lv]), 1)})
         cat.append({"id": "wp%d" % lv, "name": "%d级武器" % lv,
-                    "g": "%d级武器（环装·不分类型）" % lv, "cat": "eq%dw" % lv, "tab": tab,
-                    "note": "19 种武器类型已合并", "def": _W_DEF[lv]})
+                    "g": "%d级环装（装备 / 武器 各 1 格）" % lv, "cat": "eq%dw" % lv, "tab": tab,
+                    "note": "武器不分类型", "def": _W_DEF[lv]})
     for i, nm in enumerate(_SANYAO):
         cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "tab": TAB_YAO,
                     "note": "", "def": 1.5})
@@ -495,11 +494,18 @@ def norm_server(d, sid=None):
     src = d.get("prices") if isinstance(d.get("prices"), dict) else {}
     legacy = {k: v for k, v in src.items() if k in LEGACY_PRICES and k not in CATALOG_BY_ID}
     prices = _num_map(src, DEFAULT_PRICES)
-    # 60/70/80 防具把「头盔/发钗」「铠甲/女衣」拆成 2 格（新增 eq{lv}_fc / eq{lv}_ny）：
-    # 旧数据没有这两格 → 先按同级其它防具部位（非 0）的均价铺上，避免 eq{lv}a 类别均价突然被默认值拉低
+    # 2026-12-27：60/70/80 环装「装备不分种类」→ 防具 7 部位（eq{lv}_hd/fc/ar/ny/bl/bt/nk）
+    # 已合并成 1 格 eq{lv}a。旧数据有 7 部位价 → 取非 0 均值填进 eq{lv}a（已有 eq{lv}a 则保留）
     for lv in (60, 70, 80):
+        cur_a = src.get("eq%da" % lv)
+        try:
+            cur_a = float(cur_a) if cur_a not in (None, "") else 0.0
+        except Exception:
+            cur_a = 0.0
+        if cur_a > 0:
+            continue
         sib = []
-        for code in ("hd", "ar", "bl", "bt", "nk"):
+        for code in ("hd", "fc", "ar", "ny", "bl", "bt", "nk"):
             k = "eq%d_%s" % (lv, code)
             if k in src:
                 try:
@@ -511,11 +517,7 @@ def norm_server(d, sid=None):
         if not sib:
             continue
         a = sum(sib) / len(sib)
-        a = int(a) if float(a).is_integer() else round(a, 2)
-        for code in ("fc", "ny"):
-            if ("eq%d_%s" % (lv, code)) in src:
-                continue
-            prices["eq%d_%s" % (lv, code)] = a
+        prices["eq%da" % lv] = int(a) if float(a).is_integer() else round(a, 2)
     # 60/70/80 级武器：旧数据是按 19 种武器类型存的 wp{lv}_{j} → 合并成 1 个 wp{lv}（非 0 取均值）
     for lv in (60, 70, 80):
         old = []

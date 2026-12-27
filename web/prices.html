@@ -92,9 +92,6 @@
   .changed{color:var(--gold);font-weight:700}
   .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
   .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
-  .pt.gear3 td{white-space:nowrap}
-  .pt.gear3 td.l b{font-size:13px}
-  .pt.gear3 td.l .nt{display:inline;margin-left:4px;font-size:11.5px}
   .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
   .grid3 .pt td.l b{font-size:13px}
   @media(max-width:1500px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}}
@@ -374,46 +371,39 @@ function groupTable(list, avg){
      （「默认」「分组」列已去掉：默认价放在单价框的悬停提示里，分组名就在标题上 —— 这样一行能排两列物品） */
   const gs = [];
   list.forEach(it => { if (!gs.includes(it.g)) gs.push(it.g); });
-  const isGearGroup = g => g.includes('装备') || g.includes('武器');
   const half = (arr, g) => arr.length ? `<table class="pt"><thead><tr>
-        <th style="text-align:left;padding-left:8px">物品名${isGearGroup(g) ? '（官方名称）' : ''}</th>
+        <th style="text-align:left;padding-left:8px">物品名</th>
         <th>单价(万)</th><th></th></tr></thead>
         <tbody>${arr.map(it => itemRow(it, avg)).join('')}</tbody></table>` : '';
   return gs.map(g => {
     const arr = list.filter(x => x.g === g);
     const cats = Array.from(new Set(arr.map(x => x.cat))).filter(Boolean);
     const avgs = cats.map(c => `${CAT_TITLE[c] || c} 均价 <span class="avg">${avg[c] == null ? '—' : fmt(avg[c])}</span>`).join('　');
-    /* 60/70/80 级装备·武器（环装页签）排三列，其余页签仍两列 */
-    const cols = isGearGroup(g) ? 3 : 2;
+    const cols = 2;
     const per = Math.ceil(arr.length / cols);
     let inner = '';
     for (let ci = 0; ci < cols; ci++) inner += half(arr.slice(ci * per, (ci + 1) * per), g);
     return `<div class="sec">${esc(g)}　${avgs}</div>
-      <div class="${cols === 3 ? 'grid3' : 'grid2'}">${inner}</div>`;
+      <div class="grid2">${inner}</div>`;
   }).join('');
 }
 
-/* 「🛡 60/70/80级 环装」页签：每级一张表，8 项（7 防具部位：头盔/发钗/铠甲/女衣/腰带/靴子/项链 + 1 武器）排成 3 列，一屏装完不用滚动 */
+/* 「🛡 60/70/80级 环装」页签：装备不分种类、武器也不分种类 → 每级 2 格（X级装备 / X级武器），一屏装完不用滚动 */
 function gearPaneHtml(list, avg){
-  const cell = it => {
+  const cellRow = id => {
+    const it = list.find(x => x.id === id);
+    if (!it) return '';
     const v = Number((cur.prices || {})[it.id]) || 0, d = itemDef(it.id);
     const chg = Math.abs(v - d) > 1e-9;
-    return `<td class="l" style="padding-left:8px"><b>${esc(it.name)}</b>${it.note ? `<span class="nt">${esc(it.note)}</span>` : ''}</td>
+    return `<tr><td class="l"><b>${esc(it.name)}</b><span class="nt">${esc(it.note || '')}</span></td>
       <td><input type="number" min="0" step="0.5" value="${esc(fmt(v))}" class="${chg ? 'changed' : ''}" data-pid="${esc(it.id)}"
-        title="${chg ? '默认 ' + esc(fmt(d)) + '（当前已改）' : '默认价 ' + esc(fmt(d))}" /></td>`;
+        title="${chg ? '默认 ' + esc(fmt(d)) + '（当前已改）' : '默认价 ' + esc(fmt(d))}" /></td></tr>`;
   };
-  return [60, 70, 80].map(lv => {
-    const arr = list.filter(x => x.id.indexOf('eq' + lv + '_') === 0 || x.id === 'wp' + lv);
-    const avgs = ['eq' + lv + 'a', 'eq' + lv + 'w'].map(c =>
-      `${CAT_TITLE[c] || c} 均价 <span class="avg">${avg[c] == null ? '—' : fmt(avg[c])}</span>`).join('　');
-    const per = 3, rows = [];
-    for (let r = 0; r * per < arr.length; r++){
-      rows.push('<tr>' + [0, 1, 2].map(k => arr[r * per + k] ? cell(arr[r * per + k]) : '<td></td><td></td>').join('') + '</tr>');
-    }
-    return `<div class="sec">${lv} 级 环装（防具 7 部位 + 武器 1 格）　${avgs}</div>
-      <table class="pt gear3"><thead><tr>${'<th style="text-align:left;padding-left:8px">物品名（官方名称）</th><th>单价(万)</th>'.repeat(3)}</tr></thead>
-        <tbody>${rows.join('')}</tbody></table>`;
-  }).join('');
+  const order = [];
+  [60, 70, 80].forEach(lv => { order.push('eq' + lv + 'a', 'wp' + lv); });
+  return `<div class="sec">60 / 70 / 80 级 环装（装备·武器 各 1 格，不分种类）</div>
+    <table class="pt"><thead><tr><th style="text-align:left">物品</th><th>单价(万)</th></tr></thead>
+      <tbody>${order.map(cellRow).join('')}</tbody></table>`;
 }
 
 function renderEditor(){
