@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.42.0"
+APP_VERSION = "2.43.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -423,12 +423,13 @@ DEFAULT_GRADES = {"60": 1, "70": 2, "80": 3, "90": 8, "100": 20, "110": 45, "120
 # 书 / 铁 分开记价（同一等级的书和铁行情不同）；旧数据只有一份「估价」→ 书、铁都先填那个值，用户再分开改
 DEFAULT_BOOKS = dict(DEFAULT_GRADES)
 DEFAULT_IRONS = dict(DEFAULT_GRADES)
-# 制造指南书按「部位」分开记价（项链/腰带/头盔/铠甲/靴子）；武器书：60/70/80 合并 1 格，90~150 按 19 种武器类型
-BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("ar", "铠甲"), ("bt", "靴子")]
+# 制造指南书按「部位」分开记价（项链/腰带/头盔/发钗/铠甲/女衣/靴子）；武器书：60~150 按 19 种武器类型
+BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("fc", "发钗"), ("ar", "铠甲"), ("ny", "女衣"), ("bt", "靴子")]
+NEW_BOOK_SLOTS = ("fc", "ny")   # 2026-12-27 新增：发钗（女头）书、女衣书；旧数据没有这两个键
 BOOK_WEAPON_SLOTS = [("w%d" % i, t[0]) for i, t in enumerate(_WEAPONS)]
 BOOK_WEAPON_CODES = [c for c, _ in BOOK_WEAPON_SLOTS]
 BOOK_LOW_GRADES = ("60", "70", "80")            # 旧数据：这三个等级武器书曾是 1 格 wp（现统一按 19 种武器类型，wp 只作兼容兜底）
-BOOK_SLOT_CODES = [c for c, _ in BOOK_SLOTS] + BOOK_WEAPON_CODES            # 60~150 全部：5 部位 + 19 武器类型
+BOOK_SLOT_CODES = [c for c, _ in BOOK_SLOTS] + BOOK_WEAPON_CODES            # 60~150 全部：7 部位（项链/腰带/头盔/发钗/铠甲/女衣/靴子）+ 19 武器类型
 
 
 def _book_codes(lv):
@@ -449,7 +450,7 @@ DEFAULT_CLAIM = 10   # 领取宝宝环任务的固定花费（万）：50 体力
 
 
 def _book_avg_parts(m, lv=None):
-    """等级均价用到的分量：5 个防具部位 + 武器书（19 种武器类型取均价，算 1 份）。"""
+    """等级均价用到的分量：7 个防具部位（含发钗 / 女衣）+ 武器书（19 种武器类型取均价，算 1 份）。"""
     out = [float(m[c]) for c, _ in BOOK_SLOTS if float(m.get(c) or 0) > 0]
     wv = [float(m[c]) for c in BOOK_WEAPON_CODES if float(m.get(c) or 0) > 0]
     if wv:
@@ -458,14 +459,32 @@ def _book_avg_parts(m, lv=None):
 
 
 def _book_slot_row(inner, fallback, lv=None):
-    """某一等级的书价：60~150 全部 = 5 部位 + 19 种武器书。
-    兜底：若旧数据里只有 1 格「wp」（60/70/80 早前不分类型），用它铺满 19 个武器类型。"""
+    """某一等级的书价：60~150 全部 = 7 部位（含发钗 / 女衣）+ 19 种武器书。
+    兜底：若旧数据里只有 1 格「wp」（60/70/80 早前不分类型），用它铺满 19 个武器类型；
+    新增部位「发钗 / 女衣」旧数据没有 → 用该等级已维护的防具部位非 0 均值兜底。"""
     inner = inner if isinstance(inner, dict) else {}
     codes = BOOK_SLOT_CODES
     dflt = {}
     wfb = inner.get("wp") if isinstance(inner.get("wp"), (int, float)) else fallback
+    known = []
+    for c, _ in BOOK_SLOTS:
+        if c in NEW_BOOK_SLOTS:
+            continue
+        try:
+            v = float(inner.get(c) or 0)
+        except Exception:
+            v = 0.0
+        if v > 0:
+            known.append(v)
+    nfb = (sum(known) / len(known)) if known else fallback
+    nfb = int(nfb) if float(nfb).is_integer() else round(nfb, 2)
     for c in codes:
-        dflt[c] = wfb if c in BOOK_WEAPON_CODES else fallback
+        if c in BOOK_WEAPON_CODES:
+            dflt[c] = wfb
+        elif c in NEW_BOOK_SLOTS:
+            dflt[c] = nfb
+        else:
+            dflt[c] = fallback
     return _num_map(inner, dflt)
 
 
@@ -546,19 +565,19 @@ def norm_server(d, sid=None):
                     continue
                 if v >= 0:
                     prices[c["id"]] = int(v) if float(v).is_integer() else v
-    # 书：先取旧的「按等级一份价」当兜底（没有 bookSlots 的旧数据 → 6 个部位都铺成那个价）
+    # 书：先取旧的「按等级一份价」当兜底（没有 bookSlots 的旧数据 → 7 个部位都铺成那个价）
     books_lv = _num_map(d.get("books") if isinstance(d.get("books"), dict) else d.get("grades"),
                         DEFAULT_BOOKS)
     bslots_src = d.get("bookSlots") if isinstance(d.get("bookSlots"), dict) else {}
     bookSlots = {}
     for k in DEFAULT_BOOK_SLOTS:
         inner = bslots_src.get(k)
-        bookSlots[k] = _book_slot_row(inner, books_lv[k], k)   # 60/70/80：5 部位 + 武器 1 格；90~150：5 部位 + 19 武器类型
+        bookSlots[k] = _book_slot_row(inner, books_lv[k], k)   # 60~150 统一：7 部位（含发钗/女衣）+ 19 武器类型
         # 旧版（6 部位）由 _book_slot_row 取代
         # 
     irons = _num_map(d.get("irons") if isinstance(d.get("irons"), dict) else d.get("grades"),
                      DEFAULT_IRONS)
-    # 书的等级均价 = 该等级 6 个部位里非 0 值的均值（派生值，盈亏统计用）
+    # 书的等级均价 = 该等级 7 个部位（含发钗/女衣）里非 0 值的均值（派生值，盈亏统计用）
     books = {}
     for k, m in bookSlots.items():
         vals = _book_avg_parts(m, k)

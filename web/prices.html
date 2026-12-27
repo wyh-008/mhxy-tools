@@ -212,8 +212,8 @@ const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n
 
 let CAT = [];            // 物品目录（服务端下发）
 let DEF = { prices:{}, grades:{}, books:{}, bookSlots:{}, irons:{}, lsSlots:{}, lsStones:{}, fruit:100, claimCost:10 };
-/* 制造指南书按部位分（项链/腰带/头盔/铠甲/靴子/武器）；百炼精铁不分部位 */
-const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['ar','铠甲'],['bt','靴子']];
+/* 制造指南书按部位分：项链/腰带/头盔/发钗/铠甲/女衣/靴子（7 部位）+ 武器书；百炼精铁不分部位 */
+const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['fc','发钗'],['ar','铠甲'],['ny','女衣'],['bt','靴子']];
 /* 灵饰只有 60/80/100/120/140 五个等级：灵饰书按 4 部位（戒指/耳饰/佩饰/手镯），灵饰晶石不分部位 */
 const LS_GRADES = ['60','80','100','120','140'];
 const LS_SLOTS = [['jz','戒指'],['es','耳饰'],['pz','佩饰'],['sz','手镯']];
@@ -481,10 +481,10 @@ function gradePaneHtml(){
       ${gList.map(x => cell(x, c, nm)).join('')}</tr>`;
   const head = (gList, label) => `<thead><tr><th style="text-align:left;padding-left:8px">${label}</th>
       ${gList.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>`;
-  /* 60~150 全等级一张表：制造指南书（5 部位 + 武器书）+ 百炼精铁，等级逐列分开 */
+  /* 60~150 全等级一张表：制造指南书（7 部位 + 武器书）+ 百炼精铁，等级逐列分开 */
   const wpCells = GRADES.map(x =>
     `<td class="avg" title="${x} 级武器书按 19 种武器类型维护（见下表）→ 当前均价 ${esc(fmt(weaponBookAvg(x)))}">${esc(fmt(weaponBookAvg(x)))}</td>`).join('');
-  return `<div class="sec">制造指南书 · 百炼精铁（60~150 级，按等级分开，万）　<span class="nt">书 5 部位 + 武器书；铁不分部位</span></div>
+  return `<div class="sec">制造指南书 · 百炼精铁（60~150 级，按等级分开，万）　<span class="nt">书 7 部位（含发钗/女衣）+ 武器书；铁不分部位</span></div>
     <table class="pt booksall">${head(GRADES, '物品 / 等级')}
       <tbody>
         ${BOOK_SLOTS.map(bookRow(GRADES)).join('')}
@@ -504,9 +504,9 @@ function gradePaneHtml(){
           ${GRADES.map(x => `<td class="avg">${esc(fmt(weaponBookAvg(x)))}</td>`).join('')}</tr>
       </tbody></table>
     <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
-      · 一条量表：60~150 级逐级分开，书按 5 个部位（项链/腰带/头盔/铠甲/靴子）+ 武器书，铁不分部位；<br />
+      · 一条量表：60~150 级逐级分开，书按 7 个部位（项链 / 腰带 / 头盔 / 发钗 / 铠甲 / 女衣 / 靴子）+ 武器书，铁不分部位；<br />
       · 武器书 60~150 全部按 19 种武器类型维护（下表），上表「武器书」行显示其均价（派生）；<br />
-      · 书均价 = 5 个防具部位 + 武器书（19 类型均值，算 1 份）里非 0 值的均值（派生值）。
+      · 书均价 = 7 个防具部位 + 武器书（19 类型均值，算 1 份）里非 0 值的均值（派生值）。
     </div>
     ${lsTableHtml()}`;
 }
@@ -553,6 +553,42 @@ function phFixedHtml(){
 }
 
 /* ===== 保存 ===== */
+/* 重绘整页会把输入框整个换掉 → 记下焦点与各面板滚动位置，渲染完原样还原
+   （否则输入价格时一直被刷新、失焦，滚动条也会跳回顶部） */
+function focusSnap(){
+  const a = document.activeElement;
+  if (!a || a.tagName !== 'INPUT') return null;
+  let sel = a.id ? ('#' + a.id) : '';
+  if (!sel){
+    const keys = ['pid','bid','bslv','bsc','iid','lslv','lsc','lstone','claim','fruit','gid'];
+    const have = keys.filter(k => a.dataset[k] != null);
+    if (!have.length) return null;
+    sel = 'input' + have.map(k => '[data-' + k + '="' + String(a.dataset[k]).replace(/"/g, '\\"') + '"]').join('');
+  }
+  let sp = null, ep = null;
+  try { sp = a.selectionStart; ep = a.selectionEnd; } catch (_) {}
+  return { sel: sel, s: sp, e: ep };
+}
+function focusRestore(f){
+  if (!f) return;
+  const n = document.querySelector(f.sel);
+  if (!n) return;
+  if (document.activeElement !== n) { try { n.focus({ preventScroll: true }); } catch (_) { n.focus(); } }
+  try { if (f.s != null) n.setSelectionRange(f.s, f.e); } catch (_) {}
+}
+function scrollSnap(){
+  const out = {};
+  document.querySelectorAll('.tabpane').forEach(el => { out[el.id] = el.scrollTop; });
+  const cb = document.querySelector('.card-bd'); if (cb) out.__card = cb.scrollTop;
+  return out;
+}
+function scrollRestore(m){
+  if (!m) return;
+  Object.keys(m).forEach(k => {
+    if (k === '__card'){ const cb = document.querySelector('.card-bd'); if (cb) cb.scrollTop = m[k]; return; }
+    const el = document.getElementById(k); if (el) el.scrollTop = m[k];
+  });
+}
 function markChanged(){
   $('savedTip').textContent = '改动中…';
   clearTimeout(saveTimer);
@@ -580,7 +616,9 @@ function doSave(silent){
       curId = d.server.id; cur = JSON.parse(JSON.stringify(d.server));
       if (!Array.isArray(cur.custom)) cur.custom = [];
       $('savedTip').textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', {hour12:false});
+      const fsnap = focusSnap(), ssnap = scrollSnap();
       renderList(); renderEditor(); switchTab(keepTab);
+      scrollRestore(ssnap); focusRestore(fsnap);
     }).catch(() => { saving = false; $('savedTip').textContent = '⚠ 保存失败（服务未响应）'; });
 }
 
@@ -626,12 +664,8 @@ document.addEventListener('input', ev => {
   if (t.dataset.gid != null){ cur.grades[t.dataset.gid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
   if (t.dataset.fruit != null){ cur.fruit = Math.max(0, Number(t.value) || 0); markChanged(); }
 });
-document.addEventListener('change', ev => {
-  /* 更新「与默认价不同」的高亮；「＋ 自定义物品」那行的单价框不触发重绘（否则刚填的物品名会被清掉） */
-  if (ev.target.type === 'number' && !/^ai_/.test(ev.target.id || '')){
-    const keep = tabIdx; renderEditor(); switchTab(keep);
-  }
-});
+/* 注：以前 change 时整页重绘（为了刷新「与默认价不同」的高亮），结果一失焦/回车就把输入框换掉 → 失焦、滚动跳顶。
+   现在不再重绘：高亮与派生均价在自动保存（0.7s）后的那次重绘里刷新，那次重绘会还原焦点与滚动位置。 */
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t || !cur) return;
   if (t.dataset.additem != null){

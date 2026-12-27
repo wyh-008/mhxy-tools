@@ -2000,9 +2000,32 @@ function renderStatBoard(){
       <div class="st-empty">还没有保存过战绩 —— 跑完 100 环点「💾 保存本轮」，之后这里会出现盈亏走势 / 积分走势 / 书铁档次分布等图表。</div>`;
 }
 
+/* 重绘整页会把输入框换掉 → 记下焦点，渲染完还原（否则改单价/次数时会失焦、Tab 到下一个框又被刷掉） */
+function _fSnap(){
+  const a = document.activeElement;
+  if (!a || a.tagName !== 'INPUT') return null;
+  let sel = a.id ? ('#' + a.id) : '';
+  if (!sel){
+    const k = Object.keys(a.dataset)[0];
+    if (!k) return null;
+    sel = 'input[data-' + k + '="' + String(a.dataset[k]).replace(/"/g, '\\"') + '"]';
+  }
+  let sp = null, ep = null;
+  try { sp = a.selectionStart; ep = a.selectionEnd; } catch (_) {}
+  return { sel: sel, s: sp, e: ep };
+}
+function _fRest(f){
+  if (!f) return;
+  const n = document.querySelector(f.sel);
+  if (!n) return;
+  if (document.activeElement !== n){ try { n.focus({ preventScroll: true }); } catch (_) { n.focus(); } }
+  try { if (f.s != null) n.setSelectionRange(f.s, f.e); } catch (_) {}
+}
 function renderAll(){
+  const fs = _fSnap();
   document.getElementById('level').value = st.level;
   renderItems(); renderStats(); renderByAdvice(); renderHist(); renderPL(); renderGradeDist(); renderReqTable(); renderStatBoard();
+  _fRest(fs);
 }
 
 /* ===== 动作 ===== */
