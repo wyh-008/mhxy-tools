@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.41.0"
+APP_VERSION = "2.42.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -436,6 +436,14 @@ def _book_codes(lv):
 
 
 DEFAULT_BOOK_SLOTS = {k: {c: DEFAULT_BOOKS[k] for c in _book_codes(k)} for k in DEFAULT_BOOKS}
+# 灵饰：只有 60/80/100/120/140 五个等级；灵饰书按部位（戒指/耳饰/佩饰/手镯），灵饰晶石不分部位
+LS_GRADES = ("60", "80", "100", "120", "140")
+LS_SLOTS = [("jz", "戒指"), ("es", "耳饰"), ("pz", "佩饰"), ("sz", "手镯")]
+LS_SLOT_CODES = [c for c, _ in LS_SLOTS]
+DEFAULT_LS_SLOT_PRICE = {"60": 5, "80": 20, "100": 60, "120": 200, "140": 600}   # 灵饰制造指南书（万）
+DEFAULT_LS_STONE = {"60": 3, "80": 12, "100": 40, "120": 120, "140": 400}        # 灵饰晶石（万）
+DEFAULT_LS_SLOTS = {lv: {c: DEFAULT_LS_SLOT_PRICE[lv] for c in LS_SLOT_CODES} for lv in LS_GRADES}
+
 DEFAULT_FRUIT = 100
 DEFAULT_CLAIM = 10   # 领取宝宝环任务的固定花费（万）：50 体力 + 10 万两
 
@@ -558,6 +566,13 @@ def norm_server(d, sid=None):
         books[k] = int(a) if float(a).is_integer() else round(a, 2)
     grades = {k: (int((books[k] + irons[k]) / 2) if float((books[k] + irons[k]) / 2).is_integer()
                   else round((books[k] + irons[k]) / 2, 2)) for k in books}
+    # 灵饰：灵饰制造指南书（按部位）+ 灵饰晶石（不分部位），等级 60/80/100/120/140
+    ls_src = d.get("lsSlots") if isinstance(d.get("lsSlots"), dict) else {}
+    lsSlots = {}
+    for lv in LS_GRADES:
+        inner = ls_src.get(lv) if isinstance(ls_src.get(lv), dict) else {}
+        lsSlots[lv] = _num_map(inner, {c: DEFAULT_LS_SLOT_PRICE[lv] for c in LS_SLOT_CODES})
+    lsStones = _num_map(d.get("lsStones") if isinstance(d.get("lsStones"), dict) else {}, DEFAULT_LS_STONE)
     return {
         "id": str(d.get("id") or sid or uuid.uuid4().hex[:10]),
         "name": name or "未命名区",
@@ -571,6 +586,8 @@ def norm_server(d, sid=None):
         "books": books,
         "bookSlots": bookSlots,   # {等级: {nk/bl/hd/ar/bt/wp: 单价}} 制造指南书按部位分开记价
         "irons": irons,
+        "lsSlots": lsSlots,   # {等级: {jz/es/pz/sz: 单价}} 灵饰制造指南书按部位
+        "lsStones": lsStones,  # {等级: 单价} 灵饰晶石（不分部位）
         "grades": grades,   # 兼容：各等级书/铁的平均估价（盈亏统计的「收入估值」用）
         "fruit": _num_map({"v": d.get("fruit", DEFAULT_FRUIT)}, {"v": DEFAULT_FRUIT})["v"],
         "claimCost": _num_map({"v": d.get("claimCost", DEFAULT_CLAIM)}, {"v": DEFAULT_CLAIM})["v"],
@@ -956,9 +973,12 @@ class Handler(BaseHTTPRequestHandler):
                                "total": len(d["servers"]), "catalog": CATALOG,
                                "bookSlotsMeta": [{"code": c, "label": l} for c, l in BOOK_SLOTS],
                                "bookWeaponSlotsMeta": [{"code": c, "label": l} for c, l in BOOK_WEAPON_SLOTS],
+                               "lsGrades": list(LS_GRADES),
+                               "lsSlotsMeta": [{"code": c, "label": l} for c, l in LS_SLOTS],
                                "defaults": {"prices": DEFAULT_PRICES, "grades": DEFAULT_GRADES,
                                             "books": DEFAULT_BOOKS, "bookSlots": DEFAULT_BOOK_SLOTS,
                                             "irons": DEFAULT_IRONS,
+                                            "lsSlots": DEFAULT_LS_SLOTS, "lsStones": DEFAULT_LS_STONE,
                                             "fruit": DEFAULT_FRUIT, "claimCost": DEFAULT_CLAIM}})
         if path == "/api/areas":
             a = load_areas()

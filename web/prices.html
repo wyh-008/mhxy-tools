@@ -211,9 +211,13 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n); };
 
 let CAT = [];            // 物品目录（服务端下发）
-let DEF = { prices:{}, grades:{}, books:{}, bookSlots:{}, irons:{}, fruit:100, claimCost:10 };
+let DEF = { prices:{}, grades:{}, books:{}, bookSlots:{}, irons:{}, lsSlots:{}, lsStones:{}, fruit:100, claimCost:10 };
 /* 制造指南书按部位分（项链/腰带/头盔/铠甲/靴子/武器）；百炼精铁不分部位 */
 const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['ar','铠甲'],['bt','靴子']];
+/* 灵饰只有 60/80/100/120/140 五个等级：灵饰书按 4 部位（戒指/耳饰/佩饰/手镯），灵饰晶石不分部位 */
+const LS_GRADES = ['60','80','100','120','140'];
+const LS_SLOTS = [['jz','戒指'],['es','耳饰'],['pz','佩饰'],['sz','手镯']];
+function lsSlotVal(lv, c){ const s = (cur && cur.lsSlots || {})[lv]; return s ? (Number(s[c]) || 0) : 0; }
 /* 武器书按 19 种武器类型分开（顺序与服务端 _WEAPONS 一致）：w0=枪矛 … w18=双巨斧 */
 const BOOK_WEAPON_TYPES = ['枪矛','斧钺','剑','双短剑','飘带','爪刺','扇','魔棒','锤','鞭','环圈','刀','法杖','宝珠','弓弩','伞','灯笼','巨剑','双巨斧'];
 const WEAPON_BOOKS = BOOK_WEAPON_TYPES.map((nm, i) => ['w' + i, nm]);
@@ -335,7 +339,10 @@ function newZone(info){
           prices: Object.assign({}, DEF.prices), custom: [],
           grades: Object.assign({}, DEF.grades), books: Object.assign({}, DEF.books),
           bookSlots: JSON.parse(JSON.stringify(DEF.bookSlots || {})),
-          irons: Object.assign({}, DEF.irons), fruit: DEF.fruit, claimCost: DEF.claimCost };
+          irons: Object.assign({}, DEF.irons),
+          lsSlots: JSON.parse(JSON.stringify(DEF.lsSlots || {})),
+          lsStones: Object.assign({}, DEF.lsStones || {}),
+          fruit: DEF.fruit, claimCost: DEF.claimCost };
   renderList(); renderEditor();
   tabIdx = 0; switchTab(0);
 }
@@ -500,7 +507,28 @@ function gradePaneHtml(){
       · 一条量表：60~150 级逐级分开，书按 5 个部位（项链/腰带/头盔/铠甲/靴子）+ 武器书，铁不分部位；<br />
       · 武器书 60~150 全部按 19 种武器类型维护（下表），上表「武器书」行显示其均价（派生）；<br />
       · 书均价 = 5 个防具部位 + 武器书（19 类型均值，算 1 份）里非 0 值的均值（派生值）。
-    </div>`;
+    </div>
+    ${lsTableHtml()}`;
+}
+
+/* 灵饰制造指南书（按 4 部位）+ 灵饰晶石（不分部位），等级只有 60/80/100/120/140 */
+function lsTableHtml(){
+  const gc = (v, d) => Math.abs((Number(v) || 0) - (Number(d) || 0)) > 1e-9 ? 'changed' : '';
+  const dls = DEF.lsSlots || {}, dst = DEF.lsStones || {};
+  const st = cur.lsStones || {};
+  const slotRow = ([c, nm]) => `<tr><td class="l"><b>💍 ${nm}书</b></td>
+      ${LS_GRADES.map(x => {
+        const v = lsSlotVal(x, c), d = (dls[x] || {})[c];
+        return `<td><input type="number" min="0" step="5" value="${esc(fmt(v))}" class="${gc(v, d)}"
+          title="${x} 级${nm}灵饰制造指南书" data-lslv="${x}" data-lsc="${c}" /></td>`;
+      }).join('')}</tr>`;
+  const stoneRow = `<tr><td class="l"><b>💎 灵饰晶石</b><span class="nt">不分部位</span></td>
+      ${LS_GRADES.map(x => `<td><input type="number" min="0" step="5" value="${esc(fmt(st[x]))}"
+        class="${gc(st[x], dst[x])}" title="${x} 级灵饰晶石" data-lstone="${x}" /></td>`).join('')}</tr>`;
+  return `<div class="sec" style="margin-top:14px">灵饰制造指南书 · 灵饰晶石（60/80/100/120/140 级，万）　<span class="nt">灵饰书按 4 部位；晶石不分部位</span></div>
+    <table class="pt booksall"><thead><tr><th style="text-align:left;padding-left:8px">物品 / 等级</th>
+      ${LS_GRADES.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>
+      <tbody>${LS_SLOTS.map(slotRow).join('')}${stoneRow}</tbody></table>`;
 }
 
 /* 「🐾 跑环固定项」页签底部：修炼果价 / 领取成本（跑宝宝环盈亏统计用的两个固定值） */
@@ -540,6 +568,7 @@ function doSave(silent){
   const payload = { id: c.id || undefined, name: c.name, area: c.area || '', areaId: c.areaId || '',
     serverId: c.serverId || '', note: c.note || '', prices: c.prices,
     custom: c.custom || [], books: c.books, bookSlots: c.bookSlots, irons: c.irons,
+    lsSlots: c.lsSlots, lsStones: c.lsStones,
     fruit: c.fruit, claimCost: c.claimCost };
   saving = true;
   return fetch('/api/servers/save', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({server: payload})})
@@ -581,6 +610,18 @@ document.addEventListener('input', ev => {
     markChanged(); return;
   }
   if (t.dataset.iid != null){ cur.irons[t.dataset.iid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
+  if (t.dataset.lslv != null && t.dataset.lsc != null){
+    const lv = t.dataset.lslv, c = t.dataset.lsc;
+    if (!cur.lsSlots) cur.lsSlots = {};
+    if (!cur.lsSlots[lv]) cur.lsSlots[lv] = {};
+    cur.lsSlots[lv][c] = Math.max(0, Number(t.value) || 0);
+    markChanged(); return;
+  }
+  if (t.dataset.lstone != null){
+    if (!cur.lsStones) cur.lsStones = {};
+    cur.lsStones[t.dataset.lstone] = Math.max(0, Number(t.value) || 0);
+    markChanged(); return;
+  }
   if (t.dataset.claim != null){ cur.claimCost = Math.max(0, Number(t.value) || 0); markChanged(); return; }
   if (t.dataset.gid != null){ cur.grades[t.dataset.gid] = Math.max(0, Number(t.value) || 0); markChanged(); return; }
   if (t.dataset.fruit != null){ cur.fruit = Math.max(0, Number(t.value) || 0); markChanged(); }
@@ -690,6 +731,7 @@ $('zdlgOk').addEventListener('click', () => {
       cur = { id:'', name: r.srv, area: r.area, areaId: a.id || '', serverId: sv.id || '', note: note,
               prices: s.prices, custom: s.custom || [], grades: s.grades, books: s.books,
               bookSlots: JSON.parse(JSON.stringify(s.bookSlots || {})), irons: s.irons,
+              lsSlots: JSON.parse(JSON.stringify(s.lsSlots || {})), lsStones: Object.assign({}, s.lsStones || {}),
               fruit: s.fruit, claimCost: s.claimCost };
     } else {
       newZone({ name: r.srv, area: r.area, areaId: a.id || '', serverId: sv.id || '', note: note });
@@ -721,6 +763,8 @@ $('btnReset').addEventListener('click', () => {
   cur.books = Object.assign({}, DEF.books);
   cur.bookSlots = JSON.parse(JSON.stringify(DEF.bookSlots || {}));
   cur.irons = Object.assign({}, DEF.irons);
+  cur.lsSlots = JSON.parse(JSON.stringify(DEF.lsSlots || {}));
+  cur.lsStones = Object.assign({}, DEF.lsStones || {});
   cur.fruit = DEF.fruit;
   cur.claimCost = DEF.claimCost;
   cur.custom = [];
