@@ -2,6 +2,9 @@
 data/
 logs/
 
+# 早前误克隆的嵌套副本（自带 .git），不是项目内容
+mhxy-tools/
+
 # Python 缓存
 __pycache__/
 *.pyc
