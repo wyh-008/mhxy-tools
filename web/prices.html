@@ -92,6 +92,13 @@
   .changed{color:var(--gold);font-weight:700}
   .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
   .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+  .pt.gear3 td{white-space:nowrap}
+  .pt.gear3 td.l b{font-size:13px}
+  .pt.gear3 td.l .nt{display:inline;margin-left:4px;font-size:11.5px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
+  .grid3 .pt td.l b{font-size:13px}
+  @media(max-width:1500px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}}
+  @media(max-width:1000px){.grid3{grid-template-columns:1fr}}
   .addrow{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;font-size:12.5px;color:var(--dim)}
   .addrow input[type=text]{width:120px}
   .addrow select{padding:4px 6px;font-size:12.5px}
@@ -196,7 +203,9 @@
 
 <script>
 "use strict";
-const GRADES = ['80','90','100','110','120','130','140','150'];
+const GRADES = ['60','70','80','90','100','110','120','130','140','150'];
+const BOOK_LOW_GRADES = ['60','70','80'];        /* 武器书不分类型（1 格 wp） */
+const BOOK_HIGH_GRADES = ['90','100','110','120','130','140','150'];   /* 武器书按 19 类型分 */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n); };
@@ -204,10 +213,20 @@ const fmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; return String(n
 let CAT = [];            // 物品目录（服务端下发）
 let DEF = { prices:{}, grades:{}, books:{}, bookSlots:{}, irons:{}, fruit:100, claimCost:10 };
 /* 制造指南书按部位分（项链/腰带/头盔/铠甲/靴子/武器）；百炼精铁不分部位 */
-const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['ar','铠甲'],['bt','靴子'],['wp','武器']];
+const BOOK_SLOTS = [['nk','项链'],['bl','腰带'],['hd','头盔'],['ar','铠甲'],['bt','靴子']];
+/* 武器书按 19 种武器类型分开（顺序与服务端 _WEAPONS 一致）：w0=枪矛 … w18=双巨斧 */
+const BOOK_WEAPON_TYPES = ['枪矛','斧钺','剑','双短剑','飘带','爪刺','扇','魔棒','锤','鞭','环圈','刀','法杖','宝珠','弓弩','伞','灯笼','巨剑','双巨斧'];
+const WEAPON_BOOKS = BOOK_WEAPON_TYPES.map((nm, i) => ['w' + i, nm]);
 function bookSlotVal(lv, c){ const s = (cur && cur.bookSlots || {})[lv]; return s ? (Number(s[c]) || 0) : 0; }
+function weaponBookAvg(lv){
+  if (BOOK_LOW_GRADES.includes(lv)) return Math.round(bookSlotVal(lv, 'wp') * 100) / 100;
+  const vs = WEAPON_BOOKS.map(([c]) => bookSlotVal(lv, c)).filter(v => v > 0);
+  return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 100) / 100 : 0;
+}
 function bookAvg(lv){
+  const wa = weaponBookAvg(lv);
   const vs = BOOK_SLOTS.map(([c]) => bookSlotVal(lv, c)).filter(v => v > 0);
+  if (wa > 0) vs.push(wa);
   return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 100) / 100 : 0;
 }
 let SRV = [], activeId = '', cur = null, curId = null;
@@ -217,12 +236,9 @@ let saveTimer = null, saving = false;
 /* 页签定义（全物品）：key 对应服务端 catalog 里每个物品的 tab 字段；
    cats = 这个页签里的自定义物品可选的「跑宝宝环计分类别」（空 = 没有这个下拉） */
 const TABS = [
-  { k:'g60', t:'🛡 60级 装备/武器',      cats:['eq60a','eq60w'] },
-  { k:'g70', t:'🛡 70级 装备/武器',      cats:['eq70a','eq70w'] },
-  { k:'g80', t:'🛡 80级 装备/武器',      cats:['eq80a','eq80w'] },
+  { k:'g60', t:'🛡 60/70/80级 环装',      cats:['eq60a','eq60w','eq70a','eq70w','eq80a','eq80w'] },
   { k:'sh',  t:'📚 制造指南书·百炼精铁', cats:[] },
-  { k:'yao', t:'💊 三级药',              cats:['sanyao'] },
-  { k:'pen', t:'🍜 烹饪',                cats:['pengren'] },
+  { k:'yao', t:'💊 三药·烹饪',            cats:['sanyao','pengren'] },
   { k:'hua', t:'🌸 花卉·乐器·家具',      cats:['hua','yueqi','jy1','jy2'] },
   { k:'gem', t:'💎 宝石·强化石·五宝',    cats:[] },
   { k:'skl', t:'📖 兽决·内丹·变身卡',    cats:[] },
@@ -230,8 +246,8 @@ const TABS = [
   { k:'ph',  t:'🐾 跑环固定项',          cats:[] },
 ];
 /* 老自定义物品没有 tab（只有 cat）→ 按计分类别归到对应页签 */
-const CAT_TAB = { eq60a:'g60', eq60w:'g60', eq70a:'g70', eq70w:'g70', eq80a:'g80', eq80w:'g80',
-  sanyao:'yao', pengren:'pen', hua:'hua', yueqi:'hua', jy1:'hua', jy2:'hua',
+const CAT_TAB = { eq60a:'g60', eq60w:'g60', eq70a:'g60', eq70w:'g60', eq80a:'g60', eq80w:'g60',
+  sanyao:'yao', pengren:'yao', hua:'hua', yueqi:'hua', jy1:'hua', jy2:'hua',
   zhaoren:'ph', bysp:'ph', bysz:'ph', ptbb:'ph', giveup:'ph' };
 function itemTab(c){ return c.tab || CAT_TAB[c.cat] || 'mat'; }
 const CAT_TITLE = { eq60a:'60级装备', eq60w:'60级武器', eq70a:'70级装备', eq70w:'70级武器',
@@ -367,9 +383,36 @@ function groupTable(list, avg){
     const arr = list.filter(x => x.g === g);
     const cats = Array.from(new Set(arr.map(x => x.cat))).filter(Boolean);
     const avgs = cats.map(c => `${CAT_TITLE[c] || c} 均价 <span class="avg">${avg[c] == null ? '—' : fmt(avg[c])}</span>`).join('　');
-    const cut = Math.ceil(arr.length / 2);           /* 左列前半、右列后半（按列读） */
+    /* 60/70/80 级装备·武器（环装页签）排三列，其余页签仍两列 */
+    const cols = isGearGroup(g) ? 3 : 2;
+    const per = Math.ceil(arr.length / cols);
+    let inner = '';
+    for (let ci = 0; ci < cols; ci++) inner += half(arr.slice(ci * per, (ci + 1) * per), g);
     return `<div class="sec">${esc(g)}　${avgs}</div>
-      <div class="grid2">${half(arr.slice(0, cut), g)}${half(arr.slice(cut), g)}</div>`;
+      <div class="${cols === 3 ? 'grid3' : 'grid2'}">${inner}</div>`;
+  }).join('');
+}
+
+/* 「🛡 60/70/80级 环装」页签：每级一张表，6 项（5 防具部位 + 1 武器）排成 3 列 2 行，一屏装完不用滚动 */
+function gearPaneHtml(list, avg){
+  const cell = it => {
+    const v = Number((cur.prices || {})[it.id]) || 0, d = itemDef(it.id);
+    const chg = Math.abs(v - d) > 1e-9;
+    return `<td class="l" style="padding-left:8px"><b>${esc(it.name)}</b>${it.note ? `<span class="nt">${esc(it.note)}</span>` : ''}</td>
+      <td><input type="number" min="0" step="0.5" value="${esc(fmt(v))}" class="${chg ? 'changed' : ''}" data-pid="${esc(it.id)}"
+        title="${chg ? '默认 ' + esc(fmt(d)) + '（当前已改）' : '默认价 ' + esc(fmt(d))}" /></td>`;
+  };
+  return [60, 70, 80].map(lv => {
+    const arr = list.filter(x => x.id.indexOf('eq' + lv + '_') === 0 || x.id === 'wp' + lv);
+    const avgs = ['eq' + lv + 'a', 'eq' + lv + 'w'].map(c =>
+      `${CAT_TITLE[c] || c} 均价 <span class="avg">${avg[c] == null ? '—' : fmt(avg[c])}</span>`).join('　');
+    const per = 3, rows = [];
+    for (let r = 0; r * per < arr.length; r++){
+      rows.push('<tr>' + [0, 1, 2].map(k => arr[r * per + k] ? cell(arr[r * per + k]) : '<td></td><td></td>').join('') + '</tr>');
+    }
+    return `<div class="sec">${lv} 级 环装（防具 5 部位 + 武器 1 格）　${avgs}</div>
+      <table class="pt gear3"><thead><tr>${'<th style="text-align:left;padding-left:8px">物品名（官方名称）</th><th>单价(万)</th>'.repeat(3)}</tr></thead>
+        <tbody>${rows.join('')}</tbody></table>`;
   }).join('');
 }
 
@@ -394,7 +437,8 @@ function renderEditor(){
   TABS.forEach((t, i) => {
     const pane = $('pane-edit' + i);
     let body;
-    if (t.k === 'sh') body = gradePaneHtml();                                   /* 书铁：按部位/等级的表 */
+    if (t.k === 'g60') body = gearPaneHtml(all.filter(c => c.tab === 'g60'), avg) + addRowHtml(i);
+    else if (t.k === 'sh') body = gradePaneHtml();                                   /* 书铁：按部位/等级的表 */
     else if (t.k === 'ph') body = groupTable(all.filter(c => c.tab === 'ph'), avg) + phFixedHtml();
     else body = groupTable(all.filter(c => c.tab === t.k), avg) + addRowHtml(i);
     pane.innerHTML = body;
@@ -429,32 +473,48 @@ function gradePaneHtml(){
   const ir = cur.irons || {};
   const gc = (v, d) => Math.abs((Number(v) || 0) - (Number(d) || 0)) > 1e-9 ? 'changed' : '';
   const dsl = DEF.bookSlots || {};
-  const bookRow = ([c, nm]) => `<tr><td class="l"><b>📕 ${nm}书</b></td>
-      ${GRADES.map(x => {
-        const v = bookSlotVal(x, c), d = (dsl[x] || {})[c];
-        return `<td><input type="number" min="0" step="10" value="${esc(fmt(v))}"
-             class="${gc(v, d)}" title="${x} 级${nm}制造指南书" data-bslv="${x}" data-bsc="${c}" /></td>`;
-      }).join('')}</tr>`;
-  return `<div class="sec">制造指南书 — 按部位（万）　<span class="nt">项链/腰带/头盔/铠甲/靴子/武器 各一个价</span></div>
-    <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">指南书部位</th>
-      ${GRADES.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>
+  const cell = (x, c, nm) => {
+    const v = bookSlotVal(x, c), d = (dsl[x] || {})[c];
+    return `<td><input type="number" min="0" step="10" value="${esc(fmt(v))}"
+      class="${gc(v, d)}" title="${x} 级${nm}制造指南书" data-bslv="${x}" data-bsc="${c}" /></td>`;
+  };
+  const bookRow = (gList) => ([c, nm]) => `<tr><td class="l"><b>📕 ${nm}书</b></td>
+      ${gList.map(x => cell(x, c, nm)).join('')}</tr>`;
+  const head = (gList, label) => `<thead><tr><th style="text-align:left;padding-left:8px">${label}</th>
+      ${gList.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>`;
+  const lowRows = BOOK_SLOTS.map(bookRow(BOOK_LOW_GRADES)).join('')
+    + `<tr><td class="l"><b>📕 武器书</b><span class="nt">不分武器类型</span></td>
+       ${BOOK_LOW_GRADES.map(x => cell(x, 'wp', '武器')).join('')}</tr>`;
+  return `<div class="sec">制造指南书 · 60/70/80 级（万）　<span class="nt">部位 5 项 + 武器书 1 格（不分武器类型）</span></div>
+    <table class="pt">${head(BOOK_LOW_GRADES, '指南书部位')}
+      <tbody>${lowRows}
+        <tr><td class="l"><b>📊 书均价</b><span class="nt">派生</span></td>
+          ${BOOK_LOW_GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+      </tbody></table>
+    <div class="sec" style="margin-top:14px">制造指南书 · 90~150 级（按部位，万）　<span class="nt">项链/腰带/头盔/铠甲/靴子 各一个价</span></div>
+    <table class="pt">${head(BOOK_HIGH_GRADES, '指南书部位')}
       <tbody>
-        ${BOOK_SLOTS.map(bookRow).join('')}
-        <tr><td class="l"><b>📊 书均价</b><span class="nt">6 部位非 0 均值 · 派生</span></td>
-          ${GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+        ${BOOK_SLOTS.map(bookRow(BOOK_HIGH_GRADES)).join('')}
+        <tr><td class="l"><b>📊 书均价</b><span class="nt">5 部位 + 武器书均价 非 0 均值 · 派生</span></td>
+          ${BOOK_HIGH_GRADES.map(x => `<td class="avg">${esc(fmt(bookAvg(x)))}</td>`).join('')}</tr>
+      </tbody></table>
+    <div class="sec" style="margin-top:14px">制造指南书 · 武器（90~150 级，按武器类型，万）　<span class="nt">19 种武器书各一个价</span></div>
+    <table class="pt">${head(BOOK_HIGH_GRADES, '指南书武器类型')}
+      <tbody>
+        ${WEAPON_BOOKS.map(bookRow(BOOK_HIGH_GRADES)).join('')}
+        <tr><td class="l"><b>📊 武器书均价</b><span class="nt">19 类型非 0 均值 · 派生</span></td>
+          ${BOOK_HIGH_GRADES.map(x => `<td class="avg">${esc(fmt(weaponBookAvg(x)))}</td>`).join('')}</tr>
       </tbody></table>
     <div class="sec" style="margin-top:14px">百炼精铁 — 不分部位（万）</div>
-    <table class="pt"><thead><tr><th style="text-align:left;padding-left:8px">等级</th>
-      ${GRADES.map(x => `<th>${x} 级</th>`).join('')}</tr></thead>
+    <table class="pt">${head(GRADES, '等级')}
       <tbody>
         <tr><td class="l"><b>🔩 百炼精铁</b></td>
           ${GRADES.map(x => `<td><input type="number" min="0" step="10" value="${esc(fmt(ir[x]))}"
              class="${gc(ir[x], DEF.irons && DEF.irons[x])}" title="${x} 级百炼精铁" data-iid="${x}" /></td>`).join('')}</tr>
       </tbody></table>
     <div style="font-size:12.5px;color:#9fb3cc;line-height:1.75;margin-top:8px">
-      · 制造指南书<b>按部位分开</b>（项链/腰带/头盔/铠甲/靴子/武器 各一价），百炼精铁不分部位；<br />
-      · 书均价 = 该等级 6 个部位里非 0 值的均值（派生值，跟着上面填的价自动算）；<br />
-      · 书/铁价格只在本页签维护（90~150 级打造装备已不再逐部位/类型维护）。
+      · 60/70/80 级：书按 5 个部位 + 武器书（1 格，不分武器类型）；90~150 级：书按 5 个部位 + 19 种武器书；百炼精铁不分部位；<br />
+      · 书均价 = 5 个防具部位 + 武器书（60/70/80 取那 1 格；90~150 取 19 类型均值，算 1 份）里非 0 值的均值（派生值）。
     </div>`;
 }
 
@@ -572,7 +632,7 @@ document.addEventListener('click', ev => {
   }
 });
 
-/* ===== 区信息弹框：大区 → 区服 两级下拉选（不手填），备注也在弹框里改 ===== */
+/* =大区 → 区服 两级下拉选（不手填），备注也在弹框里改 ===== */
 let AREAS = [], areasLoaded = false, zdlgNew = false, zdlgSrc = null;
 
 function loadAreas(){
@@ -706,5 +766,8 @@ loadAll();
 loadAreas();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !saving && !saveTimer) loadAll(curId); });
 </script>
+</body>
+</html>
+pt>
 </body>
 </html>

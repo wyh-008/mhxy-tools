@@ -57,7 +57,7 @@ CBG_SERVERS_FILE = os.path.join(CBG_DIR, "data", "servers.json")
 
 APP_NAME = "梦幻西游·工具助手"
 APP_ID = "mhxy-tools"
-APP_VERSION = "2.32.0"
+APP_VERSION = "2.37.0"
 DEFAULT_PORT = 7810
 
 _wlock = threading.Lock()
@@ -274,11 +274,15 @@ _SANYAO = ["金创药", "金香玉", "小还丹", "千年保心丹", "风水混�
 _PENGREN = ["包子", "佛跳墙", "烤鸭", "珍露酒", "女儿红", "虎骨酒", "豆斋果", "臭豆腐",
             "烤肉", "桂花丸", "翡翠豆腐", "长寿面", "梅花酒", "百味酒", "蛇胆酒", "醉生梦死"]
 # 花卉 6 种 / 乐器 8 种（跑环会要；官方站点无整页清单，来源：玩家整理＋长安杂货店/乐器店在售）
-_HUAHUI = ["玫瑰花", "百合花", "牡丹", "康乃馨", "桃花", "兰花"]
+_HUAHUI = ["玫瑰花", "百合花", "牡丹", "康乃馨"]   # 2026-12-27：去掉「桃花」「兰花」（游戏里没有这两种花卉）
 _YUEQI = ["琵琶", "笛子", "唢呐", "竖琴", "编钟", "萧", "钹", "木鱼"]
 
 # ---- 全物品（2026-12：物价维护是「全物品物价」，不再只围着跑宝宝环的 17 个计分类别转）----
-_GEM = ["太阳石", "月亮石", "光芒石", "黑宝石", "红玛瑙", "舍利子", "翡翠石", "神秘石", "星辉石"]
+# 2026-12-27：去掉「神秘石」（游戏里没有），新增「五色灵尘」
+# (物品 id, 名称)：id 沿用旧编号（神秘石是 gem_7，删除后该 id 不再使用；五色灵尘用新 id gem_9）
+_GEM = [("gem_0", "太阳石"), ("gem_1", "月亮石"), ("gem_2", "光芒石"), ("gem_3", "黑宝石"),
+        ("gem_4", "红玛瑙"), ("gem_5", "舍利子"), ("gem_6", "翡翠石"), ("gem_8", "星辉石"),
+        ("gem_9", "五色灵尘")]
 _QIANGHUA = ["青龙石", "白虎石", "朱雀石", "玄武石"]   # 官方只有 4 种（无「麒麟石」，2026-12-24 删）
 _WUBAO = ["金刚石", "定魂珠", "夜光珠", "龙鳞", "避水珠"]
 _SHOUJUE_LOW = ["必杀", "连击", "偷袭", "吸血", "夜战", "神佑复生", "法术暴击", "法术连击",
@@ -289,7 +293,8 @@ _BIANSHEN = ["%d级变身卡" % i for i in range(1, 9)]
 _ZALIAO = ["金柳露", "超级金柳露", "藏宝图", "高级藏宝图", "摇钱树苗", "珍珠", "附魔宝珠"]
 
 # 页签 key（前端 prices.html 的 TABS 按它分页签；改这里要同步改前端）
-TAB_G60, TAB_G70, TAB_G80 = "g60", "g70", "g80"
+TAB_G60, TAB_G70, TAB_G80 = "g60", "g70", "g80"   # 旧页签 key（已合并成 TAB_EQ，保留常量兼容旧自定义物品）
+TAB_EQ = "g60"   # 60/70/80 级环装（防具按部位 + 武器 1 格）合并成一个页签
 TAB_SH, TAB_YAO, TAB_PEN = "sh", "yao", "pen"
 TAB_HUA, TAB_GEM, TAB_SKL, TAB_MAT, TAB_PH = "hua", "gem", "skl", "mat", "ph"
 
@@ -297,25 +302,25 @@ TAB_HUA, TAB_GEM, TAB_SKL, TAB_MAT, TAB_PH = "hua", "gem", "skl", "mat", "ph"
 def _build_catalog():
     cat = []
     for lv in (60, 70, 80):
-        tab = {60: TAB_G60, 70: TAB_G70, 80: TAB_G80}[lv]
+        tab = TAB_EQ   # 60/70/80 合并成一个「环装」页签
         for i, (code, slot, n60, n70, n80) in enumerate(_EQ_SLOTS):
             nm = {60: n60, 70: n70, 80: n80}[lv]
             cat.append({"id": "eq%d_%s" % (lv, code), "name": "%d级%s" % (lv, slot),
                         "g": "%d级装备（防具·按部位）" % lv, "cat": "eq%da" % lv, "tab": tab,
                         "note": nm, "def": _EQ_DEF[lv][i]})
-        for j, t in enumerate(_WEAPONS):
-            code, nm = t[0], (t[1] if lv == 60 else t[2] if lv == 70 else t[3])
-            cat.append({"id": "wp%d_%d" % (lv, j), "name": "%d级%s" % (lv, code),
-                        "g": "%d级武器（按类型）" % lv, "cat": "eq%dw" % lv, "tab": tab,
-                        "note": nm or "", "def": _W_DEF[lv]})
+        # 60/70/80 级武器不分武器类型（跑环要的只是「60级武器」这类环装）→ 每级只 1 格
+        cat.append({"id": "wp%d" % lv, "name": "%d级武器" % lv,
+                    "g": "%d级武器（环装·不分类型）" % lv, "cat": "eq%dw" % lv, "tab": tab,
+                    "note": "19 种武器类型已合并", "def": _W_DEF[lv]})
     for i, nm in enumerate(_SANYAO):
         cat.append({"id": "sy_%d" % i, "name": nm, "g": "三级药", "cat": "sanyao", "tab": TAB_YAO,
                     "note": "", "def": 1.5})
     for i, nm in enumerate(_PENGREN):
-        cat.append({"id": "pr_%d" % i, "name": nm, "g": "烹饪", "cat": "pengren", "tab": TAB_PEN,
+        # 烹饪页签已并入「三药·烹饪」→ tab 统一用 TAB_YAO
+        cat.append({"id": "pr_%d" % i, "name": nm, "g": "烹饪", "cat": "pengren", "tab": TAB_YAO,
                     "note": "", "def": 1})
     for i, nm in enumerate(_HUAHUI):
-        cat.append({"id": "hh_%d" % i, "name": nm, "g": "花卉（6 种）", "cat": "hua", "tab": TAB_HUA,
+        cat.append({"id": "hh_%d" % i, "name": nm, "g": "花卉（4 种）", "cat": "hua", "tab": TAB_HUA,
                     "note": "", "def": 2})
     for i, nm in enumerate(_YUEQI):
         cat.append({"id": "yq_%d" % i, "name": nm, "g": "乐器（8 种）", "cat": "yueqi", "tab": TAB_HUA,
@@ -325,8 +330,8 @@ def _build_catalog():
     cat.append({"id": "jy2", "name": "二级家具", "g": "家具", "cat": "jy2", "tab": TAB_HUA,
                 "note": "按需增删", "def": 3})
     # ---- 以下为全物品扩充：默认价 0 = 等你填；cat 留空 → 不参与宝宝环的类别均价 ----
-    for i, nm in enumerate(_GEM):
-        cat.append({"id": "gem_%d" % i, "name": nm, "g": "宝石（9 种）", "cat": "", "tab": TAB_GEM,
+    for gid, nm in _GEM:
+        cat.append({"id": gid, "name": nm, "g": "宝石（9 种）", "cat": "", "tab": TAB_GEM,
                     "note": "", "def": 0})
     for i, nm in enumerate(_QIANGHUA):
         cat.append({"id": "qhs_%d" % i, "name": nm, "g": "强化石（5 种）", "cat": "", "tab": TAB_GEM,
@@ -405,20 +410,66 @@ def norm_custom(lst):
         nm = str(x.get("name") or "").strip()[:24]
         if not i or not nm:
             continue
+        tb = str(x.get("tab") or "")[:12]
+        tb = {"g70": TAB_EQ, "g80": TAB_EQ, "pen": TAB_YAO}.get(tb, tb)   # 页签合并后的旧 tab 归并
         out.append({"id": i, "name": nm, "g": str(x.get("g") or "自定义")[:24],
                     "cat": str(x.get("cat") or "")[:16], "note": str(x.get("note") or "")[:40],
-                    "tab": str(x.get("tab") or "")[:12]})
+                    "tab": tb})
     return out[:80]
-DEFAULT_GRADES = {"80": 3, "90": 8, "100": 20, "110": 45, "120": 90, "130": 200, "140": 500, "150": 1500}
+# 60/70/80 级也维护书价（武器书不分武器类型）；90~150 级武器书按 19 种武器类型分
+DEFAULT_GRADES = {"60": 1, "70": 2, "80": 3, "90": 8, "100": 20, "110": 45, "120": 90,
+                  "130": 200, "140": 500, "150": 1500}
 # 书 / 铁 分开记价（同一等级的书和铁行情不同）；旧数据只有一份「估价」→ 书、铁都先填那个值，用户再分开改
 DEFAULT_BOOKS = dict(DEFAULT_GRADES)
 DEFAULT_IRONS = dict(DEFAULT_GRADES)
-# 制造指南书再按「部位」分开记价（项链/腰带/头盔/铠甲/靴子/武器 各一个价）；百炼精铁不分部位。
-# 玩家的交易口径：130项链书、130腰带书、130武器书… 价格差异很大。
-BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("ar", "铠甲"), ("bt", "靴子"), ("wp", "武器")]
-DEFAULT_BOOK_SLOTS = {k: {c: DEFAULT_BOOKS[k] for c, _ in BOOK_SLOTS} for k in DEFAULT_BOOKS}
+# 制造指南书按「部位」分开记价（项链/腰带/头盔/铠甲/靴子）；武器书：60/70/80 合并 1 格，90~150 按 19 种武器类型
+BOOK_SLOTS = [("nk", "项链"), ("bl", "腰带"), ("hd", "头盔"), ("ar", "铠甲"), ("bt", "靴子")]
+BOOK_WEAPON_SLOTS = [("w%d" % i, t[0]) for i, t in enumerate(_WEAPONS)]
+BOOK_WEAPON_CODES = [c for c, _ in BOOK_WEAPON_SLOTS]
+BOOK_LOW_GRADES = ("60", "70", "80")            # 这三个等级武器书不分类型，用 wp 一格
+BOOK_SLOT_CODES = [c for c, _ in BOOK_SLOTS] + BOOK_WEAPON_CODES            # 90~150：5 部位 + 19 武器类型
+BOOK_SLOT_CODES_LOW = [c for c, _ in BOOK_SLOTS] + ["wp"]                   # 60/70/80：5 部位 + 武器 1 格
+
+
+def _book_codes(lv):
+    return BOOK_SLOT_CODES_LOW if str(lv) in BOOK_LOW_GRADES else BOOK_SLOT_CODES
+
+
+DEFAULT_BOOK_SLOTS = {k: {c: DEFAULT_BOOKS[k] for c in _book_codes(k)} for k in DEFAULT_BOOKS}
 DEFAULT_FRUIT = 100
 DEFAULT_CLAIM = 10   # 领取宝宝环任务的固定花费（万）：50 体力 + 10 万两
+
+
+def _book_avg_parts(m, lv=None):
+    """等级均价用到的分量：5 个防具部位 + 武器书（60/70/80 = 那 1 格 wp；90~150 = 19 类型取均价，算 1 份）。"""
+    out = [float(m[c]) for c, _ in BOOK_SLOTS if float(m.get(c) or 0) > 0]
+    if lv is not None and str(lv) in BOOK_LOW_GRADES:
+        wv = [float(m.get("wp") or 0)] if float(m.get("wp") or 0) > 0 else []
+    else:
+        wv = [float(m[c]) for c in BOOK_WEAPON_CODES if float(m.get(c) or 0) > 0]
+    if wv:
+        out.append(sum(wv) / len(wv))
+    return out
+
+
+def _book_slot_row(inner, fallback, lv=None):
+    """某一等级的书价。90~150 = 5 部位 + 19 种武器书；60/70/80 = 5 部位 + 武器书 1 格(wp)。
+    兜底：60/70/80 的 wp 取旧数据里 19 个武器类型非 0 值的均值；高等级反过来用 wp 兜底。"""
+    inner = inner if isinstance(inner, dict) else {}
+    low = lv is not None and str(lv) in BOOK_LOW_GRADES
+    codes = _book_codes(lv) if lv is not None else BOOK_SLOT_CODES
+    dflt = {}
+    if low:
+        wv = [float(inner[c]) for c in BOOK_WEAPON_CODES if float(inner.get(c) or 0) > 0]
+        wfb = (sum(wv) / len(wv)) if wv else (inner.get("wp") if isinstance(inner.get("wp"), (int, float)) else fallback)
+        for c in codes:
+            dflt[c] = wfb if c == "wp" else fallback
+        return _num_map(inner, dflt)
+    has_w = any(c in inner for c in BOOK_WEAPON_CODES)
+    wfb = inner.get("wp") if (not has_w and isinstance(inner.get("wp"), (int, float))) else fallback
+    for c in codes:
+        dflt[c] = wfb if c in BOOK_WEAPON_CODES else fallback
+    return _num_map(inner, dflt)
 
 
 def _num_map(src, defaults):
@@ -442,6 +493,28 @@ def norm_server(d, sid=None):
     src = d.get("prices") if isinstance(d.get("prices"), dict) else {}
     legacy = {k: v for k, v in src.items() if k in LEGACY_PRICES and k not in CATALOG_BY_ID}
     prices = _num_map(src, DEFAULT_PRICES)
+    # 60/70/80 级武器：旧数据是按 19 种武器类型存的 wp{lv}_{j} → 合并成 1 个 wp{lv}（非 0 取均值）
+    for lv in (60, 70, 80):
+        old = []
+        for k, v in src.items():
+            if k.startswith("wp%d_" % lv):
+                try:
+                    fv = float(v)
+                except Exception:
+                    continue
+                if fv > 0:
+                    old.append(fv)
+        if not old:
+            continue
+        cur = src.get("wp%d" % lv)
+        try:
+            cur = float(cur) if cur not in (None, "") else 0.0
+        except Exception:
+            cur = 0.0
+        if cur > 0:
+            continue
+        a = sum(old) / len(old)
+        prices["wp%d" % lv] = int(a) if float(a).is_integer() else round(a, 2)
     if legacy:
         # 老数据只有类别价：把该类的所有细项都填成那个价（用户之后可再逐项改）
         for c in CATALOG:
@@ -459,14 +532,15 @@ def norm_server(d, sid=None):
     bookSlots = {}
     for k in DEFAULT_BOOK_SLOTS:
         inner = bslots_src.get(k)
-        bookSlots[k] = _num_map(inner if isinstance(inner, dict) else {},
-                                {c: books_lv[k] for c, _ in BOOK_SLOTS})
+        bookSlots[k] = _book_slot_row(inner, books_lv[k], k)   # 60/70/80：5 部位 + 武器 1 格；90~150：5 部位 + 19 武器类型
+        # 旧版（6 部位）由 _book_slot_row 取代
+        # 
     irons = _num_map(d.get("irons") if isinstance(d.get("irons"), dict) else d.get("grades"),
                      DEFAULT_IRONS)
     # 书的等级均价 = 该等级 6 个部位里非 0 值的均值（派生值，盈亏统计用）
     books = {}
     for k, m in bookSlots.items():
-        vals = [float(v) for v in m.values() if float(v) > 0]
+        vals = _book_avg_parts(m, k)
         a = (sum(vals) / len(vals)) if vals else 0
         books[k] = int(a) if float(a).is_integer() else round(a, 2)
     grades = {k: (int((books[k] + irons[k]) / 2) if float((books[k] + irons[k]) / 2).is_integer()
@@ -868,6 +942,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "activeId": d["activeId"], "servers": d["servers"],
                                "total": len(d["servers"]), "catalog": CATALOG,
                                "bookSlotsMeta": [{"code": c, "label": l} for c, l in BOOK_SLOTS],
+                               "bookWeaponSlotsMeta": [{"code": c, "label": l} for c, l in BOOK_WEAPON_SLOTS],
                                "defaults": {"prices": DEFAULT_PRICES, "grades": DEFAULT_GRADES,
                                             "books": DEFAULT_BOOKS, "bookSlots": DEFAULT_BOOK_SLOTS,
                                             "irons": DEFAULT_IRONS,
@@ -1199,4 +1274,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-()
